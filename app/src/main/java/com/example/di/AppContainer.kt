@@ -8,6 +8,7 @@ import com.example.engine.CertificateAuthority
 import com.example.engine.HttpReplayEngine
 import com.example.engine.InterceptManager
 import com.example.engine.IntruderEngine
+import com.example.engine.MagiskRootManager
 import com.example.engine.MatchReplaceEngine
 import com.example.engine.PluginManager
 import com.example.engine.ProxyServer
@@ -39,4 +40,6 @@ class AppContainer(context: Context) {
 
     val replayEngine = HttpReplayEngine(repository)
     val intruderEngine = IntruderEngine(replayEngine, repository)
+    val magiskRootManager = MagiskRootManager(appContext.filesDir)
+    val extensionExportsDir: File = File(appContext.cacheDir, "exports").apply { mkdirs() }
 }

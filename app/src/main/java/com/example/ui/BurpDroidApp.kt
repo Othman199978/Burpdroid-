@@ -33,14 +33,20 @@ import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.i18n.AppStrings
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.RepeaterScreen
 import com.example.ui.screens.ScopeScreen
@@ -57,11 +63,22 @@ private fun navIcon(dest: MainNavDestination, selected: Boolean): ImageVector = 
     MainNavDestination.SCOPE -> if (selected) Icons.Filled.VerifiedUser else Icons.Outlined.VerifiedUser
 }
 
+private fun navLabel(dest: MainNavDestination, s: AppStrings): String = when (dest) {
+    MainNavDestination.DASHBOARD -> s.navDashboard
+    MainNavDestination.TRAFFIC -> s.navTraffic
+    MainNavDestination.REPEATER -> s.navRepeater
+    MainNavDestination.TOOLS -> s.navTools
+    MainNavDestination.SCOPE -> s.navScope
+}
+
 @Composable
 fun BurpDroidApp(vm: MainViewModel) {
     val context = LocalContext.current
     val currentNav by vm.currentNav.collectAsStateWithLifecycle()
     val toastMessage by vm.toastMessage.collectAsStateWithLifecycle()
+    val languageCode by vm.languageCode.collectAsStateWithLifecycle()
+    val strings = remember(languageCode) { AppStrings.forCode(languageCode) }
+    val layoutDirection = if (strings.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
 
     LaunchedEffect(toastMessage) {
         toastMessage?.let {
@@ -70,59 +87,36 @@ fun BurpDroidApp(vm: MainViewModel) {
         }
     }
 
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+    CompositionLocalProvider(
+        LocalAppStrings provides strings,
+        LocalLayoutDirection provides layoutDirection
     ) {
-        val useRail = maxWidth >= 600.dp
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+        ) {
+            val useRail = maxWidth >= 600.dp
 
-        if (useRail) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-            ) {
-                NavigationRail(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    modifier = Modifier.testTag("navigation_rail")
+            if (useRail) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.safeDrawing)
                 ) {
-                    MainNavDestination.entries.forEach { dest ->
-                        val selected = currentNav == dest
-                        NavigationRailItem(
-                            selected = selected,
-                            onClick = { vm.navigateTo(dest) },
-                            icon = { Icon(navIcon(dest, selected), contentDescription = dest.label) },
-                            label = { Text(dest.label) },
-                            colors = NavigationRailItemDefaults.colors(
-                                selectedIconColor = BurpOrange,
-                                selectedTextColor = BurpOrange,
-                                indicatorColor = BurpOrangeDark
-                            ),
-                            modifier = Modifier.testTag("nav_${dest.name.lowercase()}")
-                        )
-                    }
-                }
-                ScreenContent(vm, currentNav, Modifier.weight(1f))
-            }
-        } else {
-            Scaffold(
-                containerColor = MaterialTheme.colorScheme.background,
-                contentWindowInsets = WindowInsets.safeDrawing,
-                bottomBar = {
-                    NavigationBar(
+                    NavigationRail(
                         containerColor = MaterialTheme.colorScheme.surface,
-                        windowInsets = WindowInsets.navigationBars,
-                        modifier = Modifier.testTag("navigation_bar")
+                        modifier = Modifier.testTag("navigation_rail")
                     ) {
                         MainNavDestination.entries.forEach { dest ->
                             val selected = currentNav == dest
-                            NavigationBarItem(
+                            val label = navLabel(dest, strings)
+                            NavigationRailItem(
                                 selected = selected,
                                 onClick = { vm.navigateTo(dest) },
-                                icon = { Icon(navIcon(dest, selected), contentDescription = dest.label) },
-                                label = { Text(dest.label, maxLines = 1) },
-                                colors = NavigationBarItemDefaults.colors(
+                                icon = { Icon(navIcon(dest, selected), contentDescription = label) },
+                                label = { Text(label) },
+                                colors = NavigationRailItemDefaults.colors(
                                     selectedIconColor = BurpOrange,
                                     selectedTextColor = BurpOrange,
                                     indicatorColor = BurpOrangeDark
@@ -131,9 +125,39 @@ fun BurpDroidApp(vm: MainViewModel) {
                             )
                         }
                     }
+                    ScreenContent(vm, currentNav, Modifier.weight(1f))
                 }
-            ) { innerPadding ->
-                ScreenContent(vm, currentNav, Modifier.padding(innerPadding))
+            } else {
+                Scaffold(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    contentWindowInsets = WindowInsets.safeDrawing,
+                    bottomBar = {
+                        NavigationBar(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            windowInsets = WindowInsets.navigationBars,
+                            modifier = Modifier.testTag("navigation_bar")
+                        ) {
+                            MainNavDestination.entries.forEach { dest ->
+                                val selected = currentNav == dest
+                                val label = navLabel(dest, strings)
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = { vm.navigateTo(dest) },
+                                    icon = { Icon(navIcon(dest, selected), contentDescription = label) },
+                                    label = { Text(label, maxLines = 1) },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = BurpOrange,
+                                        selectedTextColor = BurpOrange,
+                                        indicatorColor = BurpOrangeDark
+                                    ),
+                                    modifier = Modifier.testTag("nav_${dest.name.lowercase()}")
+                                )
+                            }
+                        }
+                    }
+                ) { innerPadding ->
+                    ScreenContent(vm, currentNav, Modifier.padding(innerPadding))
+                }
             }
         }
     }

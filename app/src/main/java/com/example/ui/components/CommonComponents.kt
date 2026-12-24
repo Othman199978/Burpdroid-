@@ -347,4 +347,21 @@ object ShareHelper {
             Toast.makeText(context, "Share failed: ${e.message}", Toast.LENGTH_SHORT).show()
         }
     }
+
+    fun shareBinaryFile(context: Context, filename: String, bytes: ByteArray, mimeType: String = "application/octet-stream") {
+        try {
+            val exportsDir = File(context.cacheDir, "exports").apply { mkdirs() }
+            val file = File(exportsDir, filename)
+            file.writeBytes(bytes)
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = mimeType
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(intent, "Share $filename"))
+        } catch (e: Exception) {
+            Toast.makeText(context, "Share failed: ${e.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
 }

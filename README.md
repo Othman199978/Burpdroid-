@@ -24,6 +24,7 @@
 - [`SECURITY.md`](SECURITY.md) — Responsible use, scope safety guarantee, and no-DCL policy.
 - [`docs/USAGE_AR.md`](docs/USAGE_AR.md) — دليل الاستخدام السريع بالعربية.
 - [`docs/CA_SETUP.md`](docs/CA_SETUP.md) — Installing the dynamic local Root CA certificate.
+- [`docs/QUETTA_AND_MAGISK_SETUP.md`](docs/QUETTA_AND_MAGISK_SETUP.md) — Installing `burpdroid.crx` in Quetta Browser & Magisk Root features (EN + AR).
 - [`docs/SCOPE.md`](docs/SCOPE.md) — How Target Scope wildcard & exclude enforcement works.
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Package layering, DI, Room schema, and version notes.
 - [`docs/CI_BUILD.md`](docs/CI_BUILD.md) — GitHub Actions CI & signed Release workflows.

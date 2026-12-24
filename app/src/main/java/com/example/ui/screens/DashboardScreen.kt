@@ -78,6 +78,7 @@ import com.example.ui.components.MetricCard
 import com.example.ui.components.PillTag
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.ShareHelper
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.AmberWarn
 import com.example.ui.theme.BorderSubtle
 import com.example.ui.theme.BurpOrange
@@ -92,6 +93,7 @@ import kotlinx.coroutines.launch
 fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val s = LocalAppStrings.current
 
     val isRunning by vm.proxyRunning.collectAsStateWithLifecycle()
     val statusText by vm.proxyStatusText.collectAsStateWithLifecycle()
@@ -151,7 +153,7 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                         ) {
                             PillTag(text = activeProjectName, color = CyberCyan)
                             PillTag(
-                                text = "$enabledIncludeCount scope rules",
+                                text = "$enabledIncludeCount ${s.scopeRulesSuffix}",
                                 color = if (enabledIncludeCount > 0) EmeraldOk else AmberWarn
                             )
                         }
@@ -162,7 +164,7 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Settings,
-                            contentDescription = "Settings",
+                            contentDescription = s.settings,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -189,14 +191,14 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         MetricCard(
-                            label = "History",
+                            label = s.historyLabel,
                             value = history.size.toString(),
                             icon = Icons.Outlined.SwapHoriz,
                             accent = CyberCyan,
                             modifier = Modifier.weight(1f)
                         )
                         MetricCard(
-                            label = "Intercepted",
+                            label = s.interceptedLabel,
                             value = interceptedCount.toString(),
                             icon = Icons.Outlined.PauseCircle,
                             accent = AmberWarn,
@@ -208,14 +210,14 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         MetricCard(
-                            label = "Findings",
+                            label = s.findingsLabel,
                             value = findings.size.toString(),
                             icon = Icons.Outlined.Security,
                             accent = CoralRed,
                             modifier = Modifier.weight(1f)
                         )
                         MetricCard(
-                            label = "In-Scope Hits",
+                            label = s.inScopeHits,
                             value = history.count { it.inScope }.toString(),
                             icon = Icons.Outlined.VerifiedUser,
                             accent = EmeraldOk,
@@ -250,7 +252,7 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Text(
-                                    text = "Local Root CA (TLS Intercept)",
+                                    text = s.localRootCa,
                                     style = MaterialTheme.typography.titleMedium
                                 )
                             }
@@ -280,7 +282,7 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                             ) {
                                 Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Export PEM", maxLines = 1)
+                                Text(s.exportPem, maxLines = 1)
                             }
                             OutlinedButton(
                                 onClick = {
@@ -303,24 +305,24 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
 
             // Quick Actions Grid
             item {
-                SectionHeader(title = "Quick Launch")
+                SectionHeader(title = s.quickLaunch)
             }
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    QuickActionTile("WebView", Icons.Outlined.Language, CyberCyan, Modifier.weight(1f)) {
+                    QuickActionTile(s.toolBrowserTitle.substringBefore(" "), Icons.Outlined.Language, CyberCyan, Modifier.weight(1f)) {
                         vm.openTool(ToolScreen.WEBVIEW_BROWSER)
                     }
-                    QuickActionTile("Repeater", Icons.Outlined.Radar, BurpOrange, Modifier.weight(1f)) {
+                    QuickActionTile(s.navRepeater, Icons.Outlined.Radar, BurpOrange, Modifier.weight(1f)) {
                         vm.navigateTo(MainNavDestination.REPEATER)
                     }
-                    QuickActionTile("Intruder", Icons.Outlined.Tune, AmberWarn, Modifier.weight(1f)) {
-                        vm.openTool(ToolScreen.INTRUDER)
+                    QuickActionTile(s.toolQuettaTitle.substringBefore(" "), Icons.Outlined.Security, AmberWarn, Modifier.weight(1f)) {
+                        vm.openTool(ToolScreen.QUETTA_EXTENSION)
                     }
-                    QuickActionTile("Decoder", Icons.Outlined.Code, EmeraldOk, Modifier.weight(1f)) {
-                        vm.openTool(ToolScreen.DECODER)
+                    QuickActionTile(s.toolRootTitle.substringBefore(" "), Icons.Outlined.Code, EmeraldOk, Modifier.weight(1f)) {
+                        vm.openTool(ToolScreen.ROOT_FEATURES)
                     }
                 }
             }
@@ -345,12 +347,12 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                             Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = AmberWarn)
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Target Scope is Empty (Default-Deny)",
+                                    text = s.scopeEmptyTitle,
                                     style = MaterialTheme.typography.titleSmall,
                                     color = AmberWarn
                                 )
                                 Text(
-                                    text = "Add your authorized test domain in Scope before using Repeater or Intruder.",
+                                    text = s.scopeEmptySubtitle,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -362,12 +364,12 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
 
             // Recent Audit Log
             item {
-                SectionHeader(title = "Recent Activity & Scope Audit")
+                SectionHeader(title = s.recentAuditTitle)
             }
             if (auditLogs.isEmpty()) {
                 item {
                     Text(
-                        text = "No audit events yet. Start the proxy or test a scoped request.",
+                        text = s.noAuditEvents,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 8.dp)
@@ -428,6 +430,7 @@ private fun ProxyHeroCard(
     interceptPending: Int,
     onToggle: () -> Unit
 ) {
+    val s = LocalAppStrings.current
     val pulse = rememberInfiniteTransition(label = "proxy_pulse")
     val scale by pulse.animateFloat(
         initialValue = 1f,
@@ -485,7 +488,7 @@ private fun ProxyHeroCard(
                         }
                         Column {
                             Text(
-                                text = if (isRunning) "PROXY ACTIVE" else "PROXY STANDBY",
+                                text = if (isRunning) s.proxyActive else s.proxyStandby,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = accent
                             )
@@ -511,11 +514,11 @@ private fun ProxyHeroCard(
                     ) {
                         Icon(
                             imageVector = if (isRunning) Icons.Outlined.Stop else Icons.Outlined.PlayArrow,
-                            contentDescription = if (isRunning) "Stop Proxy" else "Start Proxy",
+                            contentDescription = if (isRunning) s.stop else s.start,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (isRunning) "Stop" else "Start", fontWeight = FontWeight.Bold)
+                        Text(if (isRunning) s.stop else s.start, fontWeight = FontWeight.Bold)
                     }
                 }
                 Spacer(modifier = Modifier.height(12.dp))

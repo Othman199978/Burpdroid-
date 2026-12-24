@@ -57,6 +57,7 @@ import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.PillTag
 import com.example.ui.components.ScopeBadge
 import com.example.ui.components.SectionHeader
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.BorderSubtle
 import com.example.ui.theme.BurpOrange
 import com.example.ui.theme.CoralRed
@@ -66,6 +67,7 @@ import com.example.ui.theme.MonoFontFamily
 
 @Composable
 fun ScopeScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
+    val s = LocalAppStrings.current
     val rules by vm.scopeRules.collectAsStateWithLifecycle()
     val ruleModels by vm.scopeRuleModels.collectAsStateWithLifecycle()
     val auditLogs by vm.auditLogs.collectAsStateWithLifecycle()
@@ -92,15 +94,15 @@ fun ScopeScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column {
-                        Text("Target Scope", style = MaterialTheme.typography.headlineSmall)
+                        Text(s.targetScopeTitle, style = MaterialTheme.typography.headlineSmall)
                         Text(
-                            text = "Strict default-deny gate for all active replay tools.",
+                            text = s.targetScopeSubtitle,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     IconButton(onClick = { vm.openTool(ToolScreen.SETTINGS) }) {
-                        Icon(Icons.Outlined.Settings, contentDescription = "Settings")
+                        Icon(Icons.Outlined.Settings, contentDescription = s.settings)
                     }
                 }
             }
@@ -114,18 +116,18 @@ fun ScopeScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Add Scope Pattern", style = MaterialTheme.typography.titleMedium)
+                        Text(s.addScopePattern, style = MaterialTheme.typography.titleMedium)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(
                                 selected = isInclude,
                                 onClick = { isInclude = true },
-                                label = { Text("Include") },
+                                label = { Text(s.include) },
                                 modifier = Modifier.testTag("scope_type_include")
                             )
                             FilterChip(
                                 selected = !isInclude,
                                 onClick = { isInclude = false },
-                                label = { Text("Exclude") },
+                                label = { Text(s.exclude) },
                                 modifier = Modifier.testTag("scope_type_exclude")
                             )
                         }
@@ -154,7 +156,7 @@ fun ScopeScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                             ) {
                                 Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Add Rule", fontWeight = FontWeight.Bold)
+                                Text(s.addRule, fontWeight = FontWeight.Bold)
                             }
                         }
                         // Quick lab presets
@@ -183,13 +185,13 @@ fun ScopeScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Scope Tester", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                            Text(s.scopeTester, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                             ScopeBadge(testEval.isInScope)
                         }
                         OutlinedTextField(
                             value = testUrl,
                             onValueChange = { testUrl = it },
-                            label = { Text("URL to evaluate") },
+                            label = { Text(s.urlToEvaluate) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth().testTag("scope_tester_input")
                         )
@@ -202,7 +204,7 @@ fun ScopeScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                 }
             }
 
-            item { SectionHeader("Configured Rules (${rules.size})") }
+            item { SectionHeader("${s.configuredRules} (${rules.size})") }
             if (rules.isEmpty()) {
                 item {
                     EmptyStateCard(
@@ -245,10 +247,10 @@ fun ScopeScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
 
             item {
                 SectionHeader(
-                    title = "Blocked / Audit Log",
+                    title = s.blockedAuditLog,
                     trailing = {
                         if (auditLogs.isNotEmpty()) {
-                            OutlinedButton(onClick = { vm.clearAuditLogs() }) { Text("Clear") }
+                            OutlinedButton(onClick = { vm.clearAuditLogs() }) { Text(s.clear) }
                         }
                     }
                 )
@@ -273,8 +275,10 @@ fun ScopeScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
 @Composable
 fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
+    val s = LocalAppStrings.current
     val cfg by vm.proxyConfig.collectAsStateWithLifecycle()
     val autoAnalyze by vm.autoAnalyze.collectAsStateWithLifecycle()
+    val languageCode by vm.languageCode.collectAsStateWithLifecycle()
     val projects by vm.projects.collectAsStateWithLifecycle()
     val activeProjectId by vm.activeProjectId.collectAsStateWithLifecycle()
 
@@ -298,9 +302,9 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 .padding(horizontal = 8.dp, vertical = 6.dp)
         ) {
             IconButton(onClick = onBack, modifier = Modifier.testTag("settings_back_button")) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = s.back)
             }
-            Text("Settings & Projects", style = MaterialTheme.typography.headlineSmall)
+            Text(s.settingsTitle, style = MaterialTheme.typography.headlineSmall)
         }
 
         LazyColumn(
@@ -308,6 +312,39 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            // Language Selector (English / العربية)
+            item {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = MaterialTheme.shapes.large,
+                    border = BorderStroke(1.dp, BurpOrange.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth().testTag("language_selector_card")
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(s.languageLabel, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = s.languageSubtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            FilterChip(
+                                selected = languageCode == "en",
+                                onClick = { vm.setLanguageCode("en") },
+                                label = { Text(s.english, fontWeight = FontWeight.SemiBold) },
+                                modifier = Modifier.weight(1f).testTag("lang_chip_en")
+                            )
+                            FilterChip(
+                                selected = languageCode == "ar",
+                                onClick = { vm.setLanguageCode("ar") },
+                                label = { Text(s.arabic, fontWeight = FontWeight.SemiBold) },
+                                modifier = Modifier.weight(1f).testTag("lang_chip_ar")
+                            )
+                        }
+                    }
+                }
+            }
+
             item {
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
@@ -316,21 +353,21 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Local Proxy Server", style = MaterialTheme.typography.titleMedium)
+                        Text(s.localProxyServer, style = MaterialTheme.typography.titleMedium)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(value = bindHost, onValueChange = { bindHost = it }, label = { Text("Bind Host") }, singleLine = true, modifier = Modifier.weight(1.4f))
-                            OutlinedTextField(value = portStr, onValueChange = { portStr = it }, label = { Text("Port") }, singleLine = true, modifier = Modifier.weight(1f))
+                            OutlinedTextField(value = bindHost, onValueChange = { bindHost = it }, label = { Text(s.bindHost) }, singleLine = true, modifier = Modifier.weight(1.4f))
+                            OutlinedTextField(value = portStr, onValueChange = { portStr = it }, label = { Text(s.port) }, singleLine = true, modifier = Modifier.weight(1f))
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(value = connectTimeout, onValueChange = { connectTimeout = it }, label = { Text("Connect ms") }, singleLine = true, modifier = Modifier.weight(1f))
-                            OutlinedTextField(value = readTimeout, onValueChange = { readTimeout = it }, label = { Text("Read ms") }, singleLine = true, modifier = Modifier.weight(1f))
+                            OutlinedTextField(value = connectTimeout, onValueChange = { connectTimeout = it }, label = { Text(s.connectMs) }, singleLine = true, modifier = Modifier.weight(1f))
+                            OutlinedTextField(value = readTimeout, onValueChange = { readTimeout = it }, label = { Text(s.readMs) }, singleLine = true, modifier = Modifier.weight(1f))
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                            Text("HTTP Keep-Alive", style = MaterialTheme.typography.bodyMedium)
+                            Text(s.keepAlive, style = MaterialTheme.typography.bodyMedium)
                             Switch(checked = keepAlive, onCheckedChange = { keepAlive = it })
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                            Text("Auto Passive Analysis", style = MaterialTheme.typography.bodyMedium)
+                            Text(s.autoPassiveAnalysis, style = MaterialTheme.typography.bodyMedium)
                             Switch(checked = autoAnalyze, onCheckedChange = { vm.setAutoAnalyze(it) })
                         }
                     }
@@ -345,7 +382,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Upstream Proxy (Optional)", style = MaterialTheme.typography.titleMedium)
+                        Text(s.upstreamProxy, style = MaterialTheme.typography.titleMedium)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             UpstreamProxyType.entries.forEach { t ->
                                 FilterChip(selected = upType == t, onClick = { upType = t }, label = { Text(t.name) })
@@ -381,20 +418,20 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                             colors = ButtonDefaults.buttonColors(containerColor = BurpOrange, contentColor = Color(0xFF1A0900)),
                             modifier = Modifier.fillMaxWidth().height(48.dp).testTag("settings_save_button")
                         ) {
-                            Text("Save Proxy Settings", fontWeight = FontWeight.Bold)
+                            Text(s.saveProxySettings, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
 
             // Project Manager
-            item { SectionHeader("Project Manager (Namespaces)") }
+            item { SectionHeader(s.projectManager) }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
                         value = newProjName,
                         onValueChange = { newProjName = it },
-                        label = { Text("New project name") },
+                        label = { Text(s.newProjectName) },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -402,7 +439,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                         vm.createProject(newProjName)
                         newProjName = ""
                     }) {
-                        Text("Create")
+                        Text(s.create)
                     }
                 }
             }
@@ -427,11 +464,11 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                             }
                         }
                         if (isActive) {
-                            PillTag("ACTIVE", EmeraldOk)
+                            PillTag(s.active, EmeraldOk)
                         } else {
-                            OutlinedButton(onClick = { vm.switchProject(proj.id) }) { Text("Switch") }
+                            OutlinedButton(onClick = { vm.switchProject(proj.id) }) { Text(s.switchAction) }
                             IconButton(onClick = { vm.deleteProject(proj.id) }) {
-                                Icon(Icons.Outlined.Delete, contentDescription = "Delete project", tint = CoralRed, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Outlined.Delete, contentDescription = s.delete, tint = CoralRed, modifier = Modifier.size(18.dp))
                             }
                         }
                     }

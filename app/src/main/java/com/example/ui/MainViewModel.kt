@@ -27,7 +27,11 @@ import com.example.data.HttpHistoryEntity
 import com.example.data.MatchReplaceRuleEntity
 import com.example.data.ScopeRuleEntity
 import com.example.data.SessionPresetEntity
+import com.example.engine.InstalledAppEntry
+import com.example.engine.MagiskRootManager
 import com.example.engine.PassiveAnalyzer
+import com.example.engine.QuettaExtensionArtifact
+import com.example.engine.QuettaExtensionGenerator
 import com.example.service.ProxyForegroundService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,6 +55,8 @@ enum class ToolScreen {
     HUB,
     SETTINGS,
     WEBVIEW_BROWSER,
+    QUETTA_EXTENSION,
+    ROOT_FEATURES,
     INTRUDER,
     DECODER,
     JWT_INSPECTOR,
@@ -74,6 +80,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val activeProjectId = repository.activeProjectId
     val proxyConfig = repository.proxyConfig
     val autoAnalyze = repository.autoAnalyze
+    val languageCode = container.preferences.languageCode
 
     val history = repository.history.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val scopeRules = repository.scopeRules.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -88,6 +95,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val proxyStatusText = container.proxyServer.statusText
     val activeConnections = container.proxyServer.activeConnections
     val wsFrames = container.proxyServer.wsFrames
+    val extensionIngestCount = container.proxyServer.extensionIngestCount
+
+    val rootStatus = container.magiskRootManager.status
+    val redirectedApps = container.magiskRootManager.redirectedApps
+    val rootCommandLogs = container.magiskRootManager.commandLogs
 
     val interceptEnabled = container.interceptManager.isEnabled
     val interceptFilter = container.interceptManager.filter
@@ -169,6 +181,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _generatedReport = MutableStateFlow("")
     val generatedReport: StateFlow<String> = _generatedReport.asStateFlow()
 
+    private val _extensionArtifact = MutableStateFlow<QuettaExtensionArtifact?>(null)
+    val extensionArtifact: StateFlow<QuettaExtensionArtifact?> = _extensionArtifact.asStateFlow()
+
+    private val _launchableApps = MutableStateFlow<List<InstalledAppEntry>>(emptyList())
+    val launchableApps: StateFlow<List<InstalledAppEntry>> = _launchableApps.asStateFlow()
+
     init {
         refreshCaInfo()
     }
@@ -212,6 +230,122 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setAutoAnalyze(enabled: Boolean) {
         container.preferences.setAutoAnalyze(enabled)
     }
+
+    fun setLanguageCode(code: String) {
+        container.preferences.setLanguageCode(code)
+    }
+
+    // --- Quetta Extension ---
+    fun generateQuettaExtension(host: String, port: Int) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val artifact = QuettaExtensionGenerator.generate(
+                    outputDir = container.extensionExportsDir,
+                    host = host,
+                    port = port
+                )
+                _extensionArtifact.value = artifact
+                repository.logAudit("INFO", "EXT", "Generated burpdroid.crx (${artifact.crxBytes.size} B) for $host:$port")
+                showToast("Generated burpdroid.crx (${artifact.crxBytes.size / 1024} KB)")
+            } catch (e: Exception) {
+                showToast("Extension generation failed: ${e.message}")
+            }
+        }
+    }
+
+    // --- Magisk Root Integration ---
+    fun detectRoot() {
+        viewModelScope.launch {
+            container.magiskRootManager.detectRoot()
+        }
+    }
+
+    fun requestRoot() {
+        viewModelScope.launch {
+            val st = container.magiskRootManager.requestRoot()
+            repository.logAudit("INFO", "ROOT", "Root request result: ${st.state.name}")
+            showToast(st.detailMessage.ifBlank { st.state.name })
+        }
+    }
+
+    fun loadLaunchableApps() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _launchableApps.value = container.magiskRootManager.listLaunchableApps(app)
+        }
+    }
+
+    fun applyRootSystemProxy(host: String, port: Int) {
+        viewModelScope.launch {
+            val res = container.magiskRootManager.applySystemProxy(host, port)
+            showToast(if (res.exitCode == 0) "System proxy set to $host:$port" else "Failed: ${res.stderr}")
+        }
+    }
+
+    fun clearRootSystemProxy() {
+        viewModelScope.launch {
+            val res = container.magiskRootManager.clearSystemProxy()
+            showToast(if (res.exitCode == 0) "System proxy cleared" else "Failed: ${res.stderr}")
+        }
+    }
+
+    fun enableAppRedirect(entry: InstalledAppEntry, port: Int) {
+        viewModelScope.launch {
+            val res = container.magiskRootManager.enableAppRedirect(entry.uid, entry.packageName, entry.label, port)
+            showToast(if (res.exitCode == 0) "Redirecting ${entry.label} → :$port" else "iptables failed: ${res.stderr}")
+        }
+    }
+
+    fun disableAppRedirect(uid: Int) {
+        viewModelScope.launch {
+            container.magiskRootManager.disableAppRedirect(uid)
+            showToast("Redirect rule removed")
+        }
+    }
+
+    fun clearAllAppRedirects() {
+        viewModelScope.launch {
+            container.magiskRootManager.clearAllAppRedirects()
+            showToast("All tracked iptables rules cleared")
+        }
+    }
+
+    fun installTempSystemCa() {
+        viewModelScope.launch(Dispatchers.IO) {
+            container.certificateAuthority.ensureInitialized()
+            val cert = container.certificateAuthority.caCertificate ?: run {
+                showToast("CA certificate unavailable")
+                return@launch
+            }
+            val pem = container.certificateAuthority.exportCaPem()
+            val res = container.magiskRootManager.installSystemCaTemp(pem, cert)
+            showToast(if (res.exitCode == 0) "Temp CA mounted for system trust" else "CA mount failed: ${res.stderr}")
+        }
+    }
+
+    fun removeTempSystemCa() {
+        viewModelScope.launch {
+            container.magiskRootManager.removeSystemCaTemp()
+            showToast("Temp CA unmounted")
+        }
+    }
+
+    suspend fun buildMagiskCaModuleZip(): Pair<String, ByteArray>? = withContext(Dispatchers.IO) {
+        container.certificateAuthority.ensureInitialized()
+        val cert = container.certificateAuthority.caCertificate ?: return@withContext null
+        val pem = container.certificateAuthority.exportCaPem()
+        val hashFile = MagiskRootManager.computeOpenSslSubjectHashFileName(cert)
+        val zipBytes = MagiskRootManager.buildMagiskModuleZip(pem, hashFile)
+        "burpdroid-magisk-ca.zip" to zipBytes
+    }
+
+    fun restoreAllRootChanges() {
+        viewModelScope.launch {
+            container.magiskRootManager.restoreAllSystemChanges()
+            showToast("Restored proxy, iptables & temp CA")
+        }
+    }
+
+    fun clearRootLogs() = container.magiskRootManager.clearLogs()
 
     fun refreshCaInfo() {
         viewModelScope.launch(Dispatchers.IO) {

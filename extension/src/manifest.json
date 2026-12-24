@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "BurpDroid Interceptor",
+  "version": "1.0.0",
+  "description": "Real HTTP traffic bridge for BurpDroid local proxy and Room history inspector (authorized QA testing).",
+  "permissions": [
+    "webRequest",
+    "storage",
+    "proxy",
+    "tabs"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "BurpDroid Interceptor",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}

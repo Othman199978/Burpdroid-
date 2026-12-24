@@ -27,6 +27,18 @@ class AppPreferences(context: Context) {
     private val _autoAnalyze = MutableStateFlow(prefs.getBoolean(KEY_AUTO_ANALYZE, true))
     val autoAnalyze: StateFlow<Boolean> = _autoAnalyze.asStateFlow()
 
+    private val _languageCode = MutableStateFlow(loadInitialLanguage())
+    val languageCode: StateFlow<String> = _languageCode.asStateFlow()
+
+    private fun loadInitialLanguage(): String {
+        val saved = prefs.getString(KEY_LANGUAGE, null)
+        if (saved == "ar" || saved == "en") return saved
+        val sysLang = java.util.Locale.getDefault().language.lowercase()
+        val initial = if (sysLang.startsWith("ar")) "ar" else "en"
+        prefs.edit().putString(KEY_LANGUAGE, initial).apply()
+        return initial
+    }
+
     private fun createSecurePrefs(context: Context): SharedPreferences {
         return try {
             val masterKey = MasterKey.Builder(context)
@@ -87,6 +99,12 @@ class AppPreferences(context: Context) {
         _autoAnalyze.value = enabled
     }
 
+    fun setLanguageCode(code: String) {
+        val normalized = if (code.lowercase().startsWith("ar")) "ar" else "en"
+        prefs.edit().putString(KEY_LANGUAGE, normalized).apply()
+        _languageCode.value = normalized
+    }
+
     companion object {
         private const val KEY_ACTIVE_PROJECT = "active_project_id"
         private const val KEY_BIND_HOST = "proxy_bind_host"
@@ -100,5 +118,6 @@ class AppPreferences(context: Context) {
         private const val KEY_UPSTREAM_USER = "upstream_user"
         private const val KEY_UPSTREAM_PASS = "upstream_pass"
         private const val KEY_AUTO_ANALYZE = "auto_analyze"
+        private const val KEY_LANGUAGE = "app_language_code"
     }
 }

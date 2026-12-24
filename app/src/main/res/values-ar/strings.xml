@@ -1,0 +1,35 @@
+<resources>
+    <string name="app_name">BurpDroid</string>
+    <string name="proxy_service_channel_name">خادم الوكيل</string>
+    <string name="proxy_service_channel_desc">حالة وكيل تصحيح حركة HTTP/HTTPS المحلي</string>
+    <string name="proxy_service_title">وكيل BurpDroid يعمل</string>
+    <string name="proxy_service_stop">إيقاف</string>
+    <string name="nav_dashboard">الرئيسية</string>
+    <string name="nav_traffic">الحركة</string>
+    <string name="nav_repeater">المُكرِّر</string>
+    <string name="nav_tools">الأدوات</string>
+    <string name="nav_scope">النطاق</string>
+    <string name="scope_refused_title">خارج النطاق — محظور</string>
+    <string name="action_send">إرسال</string>
+    <string name="action_forward">تمرير</string>
+    <string name="action_drop">إسقاط</string>
+    <string name="action_start_proxy">تشغيل الوكيل</string>
+    <string name="action_stop_proxy">إيقاف الوكيل</string>
+    <string name="cd_back">رجوع</string>
+    <string name="cd_close">إغلاق</string>
+    <string name="cd_delete">حذف</string>
+    <string name="cd_add">إضافة</string>
+    <string name="cd_copy">نسخ</string>
+    <string name="cd_share">مشاركة</string>
+    <string name="cd_search">بحث</string>
+    <string name="cd_settings">الإعدادات</string>
+    <string name="cd_clear">مسح</string>
+    <string name="cd_refresh">تحديث</string>
+    <string name="cd_send">إرسال الطلب</string>
+    <string name="cd_toggle_visibility">تبديل الظهور</string>
+    <string name="cd_filter">تصفية</string>
+    <string name="cd_export">تصدير</string>
+    <string name="cd_import">استيراد</string>
+    <string name="cd_proxy_icon">شعار وكيل BurpDroid</string>
+    <string name="cd_status_indicator">مؤشر حالة الوكيل</string>
+</resources>

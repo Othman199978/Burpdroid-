@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.automirrored.outlined.CompareArrows
@@ -51,6 +52,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.MainViewModel
 import com.example.ui.ToolScreen
 import com.example.ui.components.SectionHeader
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.AmberWarn
 import com.example.ui.theme.BorderSubtle
 import com.example.ui.theme.BurpOrange
@@ -76,6 +78,8 @@ fun ToolsRouterScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             ToolScreen.HUB -> ToolsHubGrid(vm)
             ToolScreen.SETTINGS -> SettingsScreen(vm, back)
             ToolScreen.WEBVIEW_BROWSER -> WebViewBrowserToolScreen(vm, back)
+            ToolScreen.QUETTA_EXTENSION -> QuettaExtensionScreen(vm, back)
+            ToolScreen.ROOT_FEATURES -> RootToolsScreen(vm, back)
             ToolScreen.INTRUDER -> IntruderToolScreen(vm, back)
             ToolScreen.DECODER -> DecoderToolScreen(back)
             ToolScreen.JWT_INSPECTOR -> JwtInspectorToolScreen(back)
@@ -117,25 +121,28 @@ fun ToolTopBar(title: String, subtitle: String = "", onBack: () -> Unit, trailin
 
 @Composable
 private fun ToolsHubGrid(vm: MainViewModel) {
+    val s = LocalAppStrings.current
     val activeTools = listOf(
-        ToolEntry(ToolScreen.WEBVIEW_BROWSER, "Proxied WebView", "Route through local proxy", Icons.Outlined.Language, CyberCyan),
-        ToolEntry(ToolScreen.INTRUDER, "Intruder", "Wordlist replay (§markers§)", Icons.Outlined.Tune, BurpOrange),
-        ToolEntry(ToolScreen.MATCH_REPLACE, "Match & Replace", "Ordered header/body rules", Icons.Outlined.FindReplace, AmberWarn),
-        ToolEntry(ToolScreen.COOKIE_EDITOR, "Cookie Editor", "Per-domain flags & values", Icons.Outlined.Cookie, EmeraldOk)
+        ToolEntry(ToolScreen.WEBVIEW_BROWSER, s.toolBrowserTitle, s.toolBrowserSub, Icons.Outlined.Language, CyberCyan),
+        ToolEntry(ToolScreen.QUETTA_EXTENSION, s.toolQuettaTitle, s.toolQuettaSub, Icons.Outlined.Extension, BurpOrange),
+        ToolEntry(ToolScreen.ROOT_FEATURES, s.toolRootTitle, s.toolRootSub, Icons.Outlined.AdminPanelSettings, CoralRed),
+        ToolEntry(ToolScreen.INTRUDER, s.toolIntruderTitle, s.toolIntruderSub, Icons.Outlined.Tune, AmberWarn),
+        ToolEntry(ToolScreen.MATCH_REPLACE, s.toolMatchReplaceTitle, s.toolMatchReplaceSub, Icons.Outlined.FindReplace, EmeraldOk),
+        ToolEntry(ToolScreen.COOKIE_EDITOR, s.toolCookiesTitle, s.toolCookiesSub, Icons.Outlined.Cookie, CyberCyan)
     )
     val analysisTools = listOf(
-        ToolEntry(ToolScreen.FINDINGS, "Passive Findings", "Headers, cookies, CORS, errors", Icons.Outlined.Security, CoralRed),
-        ToolEntry(ToolScreen.DECODER, "Decoder", "URL, B64, Hex, HTML, Unicode", Icons.Outlined.Code, CyberCyan),
-        ToolEntry(ToolScreen.JWT_INSPECTOR, "JWT Inspector", "Claims, expiry & alg audit", Icons.Outlined.Token, BurpOrange),
-        ToolEntry(ToolScreen.COMPARER, "Comparer", "Line & char diff tool", Icons.AutoMirrored.Outlined.CompareArrows, EmeraldOk),
-        ToolEntry(ToolScreen.SEQUENCER, "Sequencer", "Token entropy & frequency", Icons.Outlined.Analytics, AmberWarn)
+        ToolEntry(ToolScreen.FINDINGS, s.toolFindingsTitle, s.toolFindingsSub, Icons.Outlined.Security, CoralRed),
+        ToolEntry(ToolScreen.DECODER, s.toolDecoderTitle, s.toolDecoderSub, Icons.Outlined.Code, CyberCyan),
+        ToolEntry(ToolScreen.JWT_INSPECTOR, s.toolJwtTitle, s.toolJwtSub, Icons.Outlined.Token, BurpOrange),
+        ToolEntry(ToolScreen.COMPARER, s.toolComparerTitle, s.toolComparerSub, Icons.AutoMirrored.Outlined.CompareArrows, EmeraldOk),
+        ToolEntry(ToolScreen.SEQUENCER, s.toolSequencerTitle, s.toolSequencerSub, Icons.Outlined.Analytics, AmberWarn)
     )
     val workflowTools = listOf(
-        ToolEntry(ToolScreen.SESSION_MANAGER, "Session Manager", "Saved header/cookie presets", Icons.Outlined.Key, CyberCyan),
-        ToolEntry(ToolScreen.REPORT_GENERATOR, "Report Generator", "Export Markdown report", Icons.Outlined.Description, BurpOrange),
-        ToolEntry(ToolScreen.EXPORT_IMPORT, "Export / Import", "Project & rules JSON", Icons.Outlined.ImportExport, EmeraldOk),
-        ToolEntry(ToolScreen.PLUGINS, "Plugins", "In-process request hooks", Icons.Outlined.Extension, AmberWarn),
-        ToolEntry(ToolScreen.SETTINGS, "Settings", "Proxy, upstream & projects", Icons.Outlined.Settings, Color(0xFF94A3B8))
+        ToolEntry(ToolScreen.SESSION_MANAGER, s.toolSessionsTitle, s.toolSessionsSub, Icons.Outlined.Key, CyberCyan),
+        ToolEntry(ToolScreen.REPORT_GENERATOR, s.toolReportsTitle, s.toolReportsSub, Icons.Outlined.Description, BurpOrange),
+        ToolEntry(ToolScreen.EXPORT_IMPORT, s.toolExportTitle, s.toolExportSub, Icons.Outlined.ImportExport, EmeraldOk),
+        ToolEntry(ToolScreen.PLUGINS, s.toolPluginsTitle, s.toolPluginsSub, Icons.Outlined.Extension, AmberWarn),
+        ToolEntry(ToolScreen.SETTINGS, s.settings, s.languageLabel, Icons.Outlined.Settings, Color(0xFF94A3B8))
     )
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -147,18 +154,18 @@ private fun ToolsHubGrid(vm: MainViewModel) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                Text("QA & Analysis Tools", style = MaterialTheme.typography.headlineSmall)
+                Text(s.toolsTitle, style = MaterialTheme.typography.headlineSmall)
                 Text(
-                    text = "Offline inspectors and scope-enforced replay utilities.",
+                    text = s.toolsSubtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            item { SectionHeader("Proxy & Active QA") }
+            item { SectionHeader(s.toolsGroupActive) }
             item { ToolCardGrid(activeTools, vm::openTool) }
-            item { SectionHeader("Analysis & Codecs") }
+            item { SectionHeader(s.toolsGroupAnalysis) }
             item { ToolCardGrid(analysisTools, vm::openTool) }
-            item { SectionHeader("Workspace & Automation") }
+            item { SectionHeader(s.toolsGroupWorkspace) }
             item { ToolCardGrid(workflowTools, vm::openTool) }
         }
     }

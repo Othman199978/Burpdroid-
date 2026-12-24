@@ -1,11 +1,5 @@
 package com.example.ui.screens
 
-import android.annotation.SuppressLint
-import android.net.http.SslError
-import android.webkit.SslErrorHandler
-import android.webkit.WebResourceRequest
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
@@ -25,11 +19,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AddModerator
-import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.Button
@@ -44,7 +35,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,11 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.webkit.ProxyConfig as WebProxyConfig
-import androidx.webkit.ProxyController
-import androidx.webkit.WebViewFeature
 import com.example.common.IntruderMode
 import com.example.common.ScopeEngine
 import com.example.ui.MainViewModel
@@ -70,7 +56,6 @@ import com.example.ui.components.PillTag
 import com.example.ui.components.ScopeBadge
 import com.example.ui.components.ShareHelper
 import com.example.ui.components.StatusBadge
-import com.example.ui.theme.AmberWarn
 import com.example.ui.theme.BorderSubtle
 import com.example.ui.theme.BurpOrange
 import com.example.ui.theme.CoralDark
@@ -79,128 +64,6 @@ import com.example.ui.theme.CyberCyan
 import com.example.ui.theme.EmeraldOk
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.MonoFontFamily
-
-@SuppressLint("SetJavaScriptEnabled")
-@Composable
-fun WebViewBrowserToolScreen(vm: MainViewModel, onBack: () -> Unit) {
-    BackHandler(onBack = onBack)
-    val cfg by vm.proxyConfig.collectAsStateWithLifecycle()
-    val proxyRunning by vm.proxyRunning.collectAsStateWithLifecycle()
-    var urlBar by remember { mutableStateOf("http://127.0.0.1:${cfg.port}/") }
-    var proxyOverrideStatus by remember { mutableStateOf("Configuring ProxyController…") }
-    var webViewRef by remember { mutableStateOf<WebView?>(null) }
-
-    DisposableEffect(cfg.bindHost, cfg.port) {
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
-            try {
-                val proxyCfg = WebProxyConfig.Builder()
-                    .addProxyRule("${cfg.bindHost}:${cfg.port}")
-                    .build()
-                ProxyController.getInstance().setProxyOverride(
-                    proxyCfg,
-                    { it.run() },
-                    { proxyOverrideStatus = "Routed via ${cfg.bindHost}:${cfg.port}" }
-                )
-            } catch (e: Exception) {
-                proxyOverrideStatus = "ProxyController error: ${e.message}"
-            }
-        } else {
-            proxyOverrideStatus = "PROXY_OVERRIDE unsupported on this WebView"
-        }
-        onDispose {
-            if (WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
-                try {
-                    ProxyController.getInstance().clearProxyOverride({ it.run() }, {})
-                } catch (_: Exception) {}
-            }
-        }
-    }
-
-    Column(modifier = Modifier.fillMaxSize()) {
-        ToolTopBar(
-            title = "Proxied WebView",
-            subtitle = "$proxyOverrideStatus · Proxy ${if (proxyRunning) "ON" else "OFF"}",
-            onBack = onBack,
-            trailing = {
-                IconButton(onClick = {
-                    val host = ScopeEngine.extractHost(urlBar)
-                    if (host.isNotBlank()) vm.addScopeRule(host, true, "Added from WebView")
-                }) {
-                    Icon(Icons.Outlined.AddModerator, contentDescription = "Add host to scope", tint = EmeraldOk)
-                }
-                IconButton(onClick = { webViewRef?.reload() }) {
-                    Icon(Icons.Outlined.Refresh, contentDescription = "Reload page")
-                }
-            }
-        )
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 6.dp)
-        ) {
-            OutlinedTextField(
-                value = urlBar,
-                onValueChange = { urlBar = it },
-                singleLine = true,
-                textStyle = MonoCodeStyle,
-                placeholder = { Text("http://10.0.2.2:8080/WebGoat") },
-                modifier = Modifier.weight(1f).testTag("webview_url_input")
-            )
-            IconButton(
-                onClick = {
-                    val target = if (urlBar.startsWith("http://") || urlBar.startsWith("https://")) urlBar else "http://$urlBar"
-                    urlBar = target
-                    webViewRef?.loadUrl(target)
-                },
-                modifier = Modifier.testTag("webview_go_button")
-            ) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = "Navigate", tint = BurpOrange)
-            }
-        }
-        Surface(color = AmberWarn.copy(alpha = 0.08f), modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = "Authorized local testing only. Install BurpDroid CA for HTTPS pages; untrusted TLS errors are only bypassed for loopback hosts.",
-                style = MaterialTheme.typography.bodySmall,
-                color = AmberWarn,
-                fontSize = 11.sp,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-            )
-        }
-        AndroidView(
-            modifier = Modifier.fillMaxSize().weight(1f),
-            factory = { ctx ->
-                WebView(ctx).apply {
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true
-                    settings.allowFileAccess = false
-                    settings.allowContentAccess = false
-                    webViewClient = object : WebViewClient() {
-                        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                            urlBar = request?.url?.toString() ?: urlBar
-                            return false
-                        }
-
-                        override fun onPageFinished(view: WebView?, url: String?) {
-                            if (!url.isNullOrBlank()) urlBar = url
-                        }
-
-                        override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) {
-                            val host = ScopeEngine.extractHost(error?.url.orEmpty())
-                            if (host in setOf("127.0.0.1", "localhost", "10.0.2.2")) {
-                                handler?.proceed()
-                            } else {
-                                handler?.cancel()
-                            }
-                        }
-                    }
-                    webViewRef = this
-                }
-            }
-        )
-    }
-}
 
 @Composable
 fun IntruderToolScreen(vm: MainViewModel, onBack: () -> Unit) {

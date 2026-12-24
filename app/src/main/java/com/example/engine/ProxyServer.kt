@@ -20,6 +20,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
 import org.brotli.dec.BrotliInputStream
 import java.io.BufferedInputStream
 import java.io.ByteArrayInputStream
@@ -75,6 +84,11 @@ class ProxyServer(
 
     private val _wsFrames = MutableStateFlow<List<WsFrameRecord>>(emptyList())
     val wsFrames: StateFlow<List<WsFrameRecord>> = _wsFrames.asStateFlow()
+
+    private val _extensionIngestCount = MutableStateFlow(0)
+    val extensionIngestCount: StateFlow<Int> = _extensionIngestCount.asStateFlow()
+
+    private val bridgeJson = Json { ignoreUnknownKeys = true }
 
     private val trustAllSslFactory: SSLSocketFactory by lazy {
         val tm = arrayOf<TrustManager>(object : X509TrustManager {
@@ -180,7 +194,8 @@ class ProxyServer(
                 defaultHost = host,
                 defaultPort = port,
                 config = config,
-                preReadFirstLine = null
+                preReadFirstLine = null,
+                isLoopbackClient = client.inetAddress?.isLoopbackAddress == true
             )
             tlsSocket.close()
         } else {
@@ -191,7 +206,8 @@ class ProxyServer(
                 defaultHost = "",
                 defaultPort = 80,
                 config = config,
-                preReadFirstLine = firstLine
+                preReadFirstLine = firstLine,
+                isLoopbackClient = client.inetAddress?.isLoopbackAddress == true
             )
         }
     }
@@ -203,7 +219,8 @@ class ProxyServer(
         defaultHost: String,
         defaultPort: Int,
         config: ProxyConfig,
-        preReadFirstLine: String?
+        preReadFirstLine: String?,
+        isLoopbackClient: Boolean = false
     ) {
         var first = preReadFirstLine
         while (true) {
@@ -245,6 +262,21 @@ class ProxyServer(
             var reqBodyBytes = readBodyBytes(clientIn, reqHeaders)
             var reqHeadersText = reqHeaders.joinToString("\n") { "${it.first}: ${it.second}" }
             var reqBodyText = String(reqBodyBytes, StandardCharsets.UTF_8)
+
+            // Loopback-only companion API for Quetta Browser Extension (never forwards externally)
+            val cleanBridgePath = path.substringBefore('?')
+            if (cleanBridgePath.startsWith("/__burpdroid/")) {
+                handleBridgeRequest(
+                    clientOut = clientOut,
+                    method = method,
+                    bridgePath = cleanBridgePath,
+                    bodyText = reqBodyText,
+                    config = config,
+                    isLoopbackClient = isLoopbackClient
+                )
+                break
+            }
+
             val reqContentType = reqHeaders.firstOrNull { it.first.equals("Content-Type", true) }?.second.orEmpty()
             val isWebSocketUpgrade = reqHeaders.any {
                 it.first.equals("Upgrade", true) && it.second.contains("websocket", true)
@@ -455,6 +487,153 @@ class ProxyServer(
                 if (!config.keepAlive || connHdr.equals("close", true)) break
             }
         }
+    }
+
+    private suspend fun handleBridgeRequest(
+        clientOut: OutputStream,
+        method: String,
+        bridgePath: String,
+        bodyText: String,
+        config: ProxyConfig,
+        isLoopbackClient: Boolean
+    ) {
+        if (!isLoopbackClient) {
+            writeBridgeJsonResponse(clientOut, 403, "Forbidden", """{"error":"Loopback access only"}""")
+            return
+        }
+        if (method == "OPTIONS") {
+            val resp = buildString {
+                append("HTTP/1.1 204 No Content\r\n")
+                append("Access-Control-Allow-Origin: *\r\n")
+                append("Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n")
+                append("Access-Control-Allow-Headers: Content-Type\r\n")
+                append("Content-Length: 0\r\n")
+                append("Connection: close\r\n\r\n")
+            }
+            clientOut.write(resp.toByteArray(StandardCharsets.US_ASCII))
+            clientOut.flush()
+            return
+        }
+
+        when {
+            method == "GET" && bridgePath == "/__burpdroid/status" -> {
+                val payload = buildJsonObject {
+                    put("ok", true)
+                    put("running", _isRunning.value)
+                    put("interceptEnabled", interceptManager.isEnabled.value)
+                    put("extensionIngestCount", _extensionIngestCount.value)
+                    put("host", config.bindHost)
+                    put("port", config.port)
+                }.toString()
+                writeBridgeJsonResponse(clientOut, 200, "OK", payload)
+            }
+
+            method == "POST" && bridgePath == "/__burpdroid/intercept/toggle" -> {
+                val nextEnabled = try {
+                    val obj = bridgeJson.parseToJsonElement(bodyText.ifBlank { "{}" }).jsonObject
+                    obj["enabled"]?.jsonPrimitive?.booleanOrNull ?: !interceptManager.isEnabled.value
+                } catch (_: Exception) {
+                    !interceptManager.isEnabled.value
+                }
+                interceptManager.setEnabled(nextEnabled)
+                repository.logAudit("INFO", "EXT", "Quetta extension set intercept=${if (nextEnabled) "ON" else "OFF"}")
+                val payload = buildJsonObject {
+                    put("ok", true)
+                    put("interceptEnabled", interceptManager.isEnabled.value)
+                }.toString()
+                writeBridgeJsonResponse(clientOut, 200, "OK", payload)
+            }
+
+            method == "POST" && bridgePath == "/__burpdroid/ingest" -> {
+                try {
+                    val obj = bridgeJson.parseToJsonElement(bodyText).jsonObject
+                    val rawUrl = obj["url"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                    if (rawUrl.isEmpty() || (!rawUrl.startsWith("http://") && !rawUrl.startsWith("https://"))) {
+                        writeBridgeJsonResponse(clientOut, 400, "Bad Request", """{"error":"Valid http/https url required"}""")
+                        return
+                    }
+                    val parsed = try { URI(rawUrl) } catch (_: Exception) { null }
+                    val scheme = parsed?.scheme?.lowercase() ?: if (rawUrl.startsWith("https://")) "https" else "http"
+                    val host = parsed?.host ?: ScopeEngine.extractHost(rawUrl)
+                    val port = if ((parsed?.port ?: -1) > 0) parsed!!.port else if (scheme == "https") 443 else 80
+                    val path = parsed?.rawPath?.ifBlank { "/" } ?: "/"
+                    val query = parsed?.rawQuery.orEmpty()
+                    val reqMethod = (obj["method"]?.jsonPrimitive?.contentOrNull ?: "GET").uppercase().take(16)
+                    val reqHeaders = obj["requestHeaders"]?.jsonPrimitive?.contentOrNull.orEmpty().take(32_000)
+                    val reqBody = obj["requestBody"]?.jsonPrimitive?.contentOrNull.orEmpty().take(64_000)
+                    val statusCode = obj["statusCode"]?.jsonPrimitive?.intOrNull ?: 0
+                    val reason = obj["reasonPhrase"]?.jsonPrimitive?.contentOrNull.orEmpty().take(120)
+                    val respHeaders = obj["responseHeaders"]?.jsonPrimitive?.contentOrNull.orEmpty().take(32_000)
+                    val respBody = obj["responseBody"]?.jsonPrimitive?.contentOrNull.orEmpty().take(128_000)
+                    val contentType = obj["contentType"]?.jsonPrimitive?.contentOrNull.orEmpty().take(160)
+                    val durationMs = (obj["durationMs"]?.jsonPrimitive?.longOrNull ?: 0L).coerceAtLeast(0L)
+                    val source = (obj["source"]?.jsonPrimitive?.contentOrNull ?: "QUETTA_EXT").take(24)
+
+                    val inScope = ScopeEngine.evaluate(rawUrl, repository.currentScopeModels()).isInScope
+                    val entity = HttpHistoryEntity(
+                        method = reqMethod,
+                        scheme = scheme,
+                        host = host,
+                        port = port,
+                        path = path,
+                        query = query,
+                        url = rawUrl,
+                        isHttps = scheme == "https",
+                        requestHeaders = reqHeaders,
+                        requestBody = reqBody,
+                        statusCode = statusCode,
+                        reasonPhrase = reason,
+                        responseHeaders = respHeaders,
+                        responseBody = respBody,
+                        contentType = contentType,
+                        contentLength = respBody.toByteArray(StandardCharsets.UTF_8).size,
+                        durationMs = durationMs,
+                        inScope = inScope,
+                        source = source
+                    )
+                    val histId = repository.addHistory(entity)
+                    if (repository.autoAnalyze.value) {
+                        val findings = PassiveAnalyzer.analyze(entity.copy(id = histId))
+                        repository.replaceFindingsForHistory(histId, findings)
+                    }
+                    _extensionIngestCount.value = _extensionIngestCount.value + 1
+                    val respJson = buildJsonObject {
+                        put("ok", true)
+                        put("historyId", histId)
+                        put("inScope", inScope)
+                        put("extensionIngestCount", _extensionIngestCount.value)
+                    }.toString()
+                    writeBridgeJsonResponse(clientOut, 200, "OK", respJson)
+                } catch (e: Exception) {
+                    val err = buildJsonObject {
+                        put("ok", false)
+                        put("error", e.message ?: "Invalid ingest payload")
+                    }.toString()
+                    writeBridgeJsonResponse(clientOut, 400, "Bad Request", err)
+                }
+            }
+
+            else -> {
+                writeBridgeJsonResponse(clientOut, 404, "Not Found", """{"error":"Unknown bridge endpoint"}""")
+            }
+        }
+    }
+
+    private fun writeBridgeJsonResponse(clientOut: OutputStream, status: Int, reason: String, jsonBody: String) {
+        val bytes = jsonBody.toByteArray(StandardCharsets.UTF_8)
+        val headers = buildString {
+            append("HTTP/1.1 $status $reason\r\n")
+            append("Content-Type: application/json; charset=utf-8\r\n")
+            append("Access-Control-Allow-Origin: *\r\n")
+            append("Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n")
+            append("Access-Control-Allow-Headers: Content-Type\r\n")
+            append("Cache-Control: no-store\r\n")
+            append("Content-Length: ${bytes.size}\r\n")
+            append("Connection: close\r\n\r\n")
+        }
+        clientOut.write(headers.toByteArray(StandardCharsets.US_ASCII))
+        clientOut.write(bytes)
+        clientOut.flush()
     }
 
     private fun decodeContentWithBrotli(bytes: ByteArray, contentEncoding: String): ByteArray {

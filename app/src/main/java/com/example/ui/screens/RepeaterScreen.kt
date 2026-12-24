@@ -68,6 +68,7 @@ import com.example.ui.components.MethodBadge
 import com.example.ui.components.ScopeBadge
 import com.example.ui.components.ShareHelper
 import com.example.ui.components.StatusBadge
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.BorderSubtle
 import com.example.ui.theme.BurpOrange
 import com.example.ui.theme.CoralDark
@@ -79,6 +80,7 @@ import com.example.ui.theme.MonoFontFamily
 @Composable
 fun RepeaterScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val s = LocalAppStrings.current
     val tabs by vm.repeaterTabs.collectAsStateWithLifecycle()
     val activeIdx by vm.activeRepeaterIndex.collectAsStateWithLifecycle()
     val scopeRules by vm.scopeRuleModels.collectAsStateWithLifecycle()
@@ -174,7 +176,7 @@ fun RepeaterScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                             onClick = { vm.navigateTo(MainNavDestination.SCOPE) },
                             modifier = Modifier.testTag("repeater_open_scope_btn")
                         ) {
-                            Text("Add to Scope", fontSize = 12.sp)
+                            Text(s.addToScope, fontSize = 12.sp)
                         }
                     }
                     Spacer(modifier = Modifier.weight(1f))
@@ -186,7 +188,7 @@ fun RepeaterScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                         ) {
                             Icon(Icons.Outlined.Key, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Session")
+                            Text(s.sessionLabel)
                         }
                         DropdownMenu(expanded = sessionMenuOpen, onDismissRequest = { sessionMenuOpen = false }) {
                             sessions.forEach { preset ->
@@ -238,7 +240,7 @@ fun RepeaterScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                     OutlinedTextField(
                         value = tab.url,
                         onValueChange = { u -> vm.updateActiveRepeaterTab { it.copy(url = u) } },
-                        label = { Text("Target URL") },
+                        label = { Text(s.targetUrl) },
                         singleLine = true,
                         textStyle = MonoCodeStyle,
                         modifier = Modifier
@@ -259,11 +261,11 @@ fun RepeaterScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                     if (tab.isSending) {
                         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Color(0xFF1A0900))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Sending…")
+                        Text(s.sending)
                     } else {
                         Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Send Request", fontWeight = FontWeight.Bold)
+                        Text(s.sendRequest, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -271,7 +273,7 @@ fun RepeaterScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             // Request editor section switch
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Headers", "Params", "Body").forEachIndexed { idx, label ->
+                    listOf(s.headersLabel, s.paramsLabel, s.bodyLabel).forEachIndexed { idx, label ->
                         FilterChip(
                             selected = editorSection == idx,
                             onClick = { editorSection = idx },

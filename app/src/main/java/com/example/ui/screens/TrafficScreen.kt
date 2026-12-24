@@ -73,6 +73,7 @@ import com.example.ui.components.MethodBadge
 import com.example.ui.components.PillTag
 import com.example.ui.components.ScopeBadge
 import com.example.ui.components.StatusBadge
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.AmberWarn
 import com.example.ui.theme.BorderSubtle
 import com.example.ui.theme.BurpOrange
@@ -84,15 +85,16 @@ import com.example.ui.theme.MonoFontFamily
 
 @Composable
 fun TrafficScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
+    val s = LocalAppStrings.current
     var selectedTab by remember { mutableIntStateOf(0) }
     val interceptQueue by vm.interceptQueue.collectAsStateWithLifecycle()
     val wsFrames by vm.wsFrames.collectAsStateWithLifecycle()
 
     val tabs = listOf(
-        "History",
-        if (interceptQueue.isEmpty()) "Intercept" else "Intercept (${interceptQueue.size})",
-        "Site Map",
-        if (wsFrames.isEmpty()) "WS" else "WS (${wsFrames.size})"
+        s.tabHistory,
+        if (interceptQueue.isEmpty()) s.tabIntercept else "${s.tabIntercept} (${interceptQueue.size})",
+        s.tabSiteMap,
+        if (wsFrames.isEmpty()) s.tabWs else "${s.tabWs} (${wsFrames.size})"
     )
 
     Column(modifier = modifier.fillMaxSize()) {
@@ -128,6 +130,7 @@ fun TrafficScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
 
 @Composable
 private fun HistoryTab(vm: MainViewModel) {
+    val s = LocalAppStrings.current
     val history by vm.history.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
     var methodFilter by remember { mutableStateOf("ALL") }
@@ -172,8 +175,8 @@ private fun HistoryTab(vm: MainViewModel) {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("Search URL, status, body…") },
-                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = "Search history") },
+                    placeholder = { Text(s.searchPlaceholder) },
+                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = s.searchPlaceholder) },
                     singleLine = true,
                     modifier = Modifier
                         .weight(1f)
@@ -183,7 +186,7 @@ private fun HistoryTab(vm: MainViewModel) {
                     onClick = { vm.clearHistory() },
                     modifier = Modifier.testTag("history_clear_button")
                 ) {
-                    Icon(Icons.Outlined.DeleteSweep, contentDescription = "Clear history", tint = CoralRed)
+                    Icon(Icons.Outlined.DeleteSweep, contentDescription = s.clear, tint = CoralRed)
                 }
             }
             Spacer(modifier = Modifier.height(8.dp))
@@ -204,7 +207,7 @@ private fun HistoryTab(vm: MainViewModel) {
                 FilterChip(
                     selected = scopeOnly,
                     onClick = { scopeOnly = !scopeOnly },
-                    label = { Text("In Scope") },
+                    label = { Text(s.inScopeChip) },
                     modifier = Modifier.testTag("history_filter_scope")
                 )
             }
@@ -212,8 +215,8 @@ private fun HistoryTab(vm: MainViewModel) {
             if (filtered.isEmpty()) {
                 EmptyStateCard(
                     icon = Icons.Outlined.SwapHoriz,
-                    title = "No HTTP History",
-                    subtitle = "Start the proxy and browse through 127.0.0.1:8080, or send a scoped request from Repeater."
+                    title = s.noHistoryTitle,
+                    subtitle = s.noHistorySubtitle
                 )
             } else {
                 LazyColumn(
@@ -381,6 +384,7 @@ private fun HistoryDetailView(
 
 @Composable
 private fun InterceptTab(vm: MainViewModel) {
+    val s = LocalAppStrings.current
     val enabled by vm.interceptEnabled.collectAsStateWithLifecycle()
     val filter by vm.interceptFilter.collectAsStateWithLifecycle()
     val queue by vm.interceptQueue.collectAsStateWithLifecycle()
@@ -405,12 +409,12 @@ private fun InterceptTab(vm: MainViewModel) {
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (enabled) "Intercept ON — Pausing Traffic" else "Intercept OFF — Passing Through",
+                                text = if (enabled) s.interceptOnTitle else s.interceptOffTitle,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = if (enabled) AmberWarn else MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Edit headers/body before forwarding or dropping in-flight messages.",
+                                text = s.interceptDesc,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -480,10 +484,10 @@ private fun InterceptTab(vm: MainViewModel) {
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { vm.forwardAllIntercepted() }, modifier = Modifier.weight(1f)) {
-                        Text("Forward All (${queue.size})")
+                        Text("${s.forwardAll} (${queue.size})")
                     }
                     OutlinedButton(onClick = { vm.dropAllIntercepted() }, modifier = Modifier.weight(1f)) {
-                        Text("Drop All", color = CoralRed)
+                        Text(s.dropAll, color = CoralRed)
                     }
                 }
             }
@@ -499,6 +503,7 @@ private fun InterceptMessageCard(
     msg: InterceptedMessage,
     onResolve: (String, InterceptAction, String, String) -> Unit
 ) {
+    val s = LocalAppStrings.current
     var headers by remember(msg.id) { mutableStateOf(msg.headersText) }
     var body by remember(msg.id) { mutableStateOf(msg.bodyText) }
 
@@ -551,7 +556,7 @@ private fun InterceptMessageCard(
                 ) {
                     Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Forward", fontWeight = FontWeight.Bold)
+                    Text(s.forward, fontWeight = FontWeight.Bold)
                 }
                 Button(
                     onClick = { onResolve(msg.id, InterceptAction.DROP, headers, body) },
@@ -560,7 +565,7 @@ private fun InterceptMessageCard(
                 ) {
                     Icon(Icons.Outlined.Close, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Drop", fontWeight = FontWeight.Bold)
+                    Text(s.drop, fontWeight = FontWeight.Bold)
                 }
             }
         }
