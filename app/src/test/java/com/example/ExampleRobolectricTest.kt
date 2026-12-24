@@ -9,7 +9,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+// Robolectric 4.16.1: API 37 is unsupported and API 36 requires JDK 21.
+// API 35 works cleanly on both JDK 17 and JDK 21 without downgrading app compileSdk/targetSdk.
+@Config(sdk = [35])
 class ExampleRobolectricTest {
 
   @Test
