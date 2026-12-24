@@ -3,7 +3,9 @@
     <string name="proxy_service_channel_name">Proxy Server</string>
     <string name="proxy_service_channel_desc">Local HTTP/HTTPS traffic debugging proxy status</string>
     <string name="proxy_service_title">BurpDroid Proxy Running</string>
+    <string name="proxy_service_listening">Listening on %1$s (loopback)</string>
     <string name="proxy_service_stop">Stop</string>
+    <string name="proxy_service_restore">Restore Net</string>
     <string name="nav_dashboard">Dashboard</string>
     <string name="nav_traffic">Traffic</string>
     <string name="nav_repeater">Repeater</string>

@@ -6,14 +6,27 @@ import com.example.common.InterceptDecision
 import com.example.common.InterceptFilter
 import com.example.common.InterceptedMessage
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.ConcurrentHashMap
 
-class InterceptManager {
+data class InterceptRepeaterHandoff(
+    val method: String,
+    val url: String,
+    val headersText: String,
+    val bodyText: String,
+    val sourceApp: String
+)
 
-    private val _isEnabled = MutableStateFlow(false)
+class InterceptManager(
+    initialEnabled: Boolean = false,
+    private val onEnabledChanged: ((Boolean) -> Unit)? = null
+) {
+    private val _isEnabled = MutableStateFlow(initialEnabled)
     val isEnabled: StateFlow<Boolean> = _isEnabled.asStateFlow()
 
     private val _filter = MutableStateFlow(InterceptFilter())
@@ -25,10 +38,14 @@ class InterceptManager {
     private val _interceptedCount = MutableStateFlow(0)
     val interceptedCount: StateFlow<Int> = _interceptedCount.asStateFlow()
 
+    private val _repeaterHandoffs = MutableSharedFlow<InterceptRepeaterHandoff>(extraBufferCapacity = 16)
+    val repeaterHandoffs: SharedFlow<InterceptRepeaterHandoff> = _repeaterHandoffs.asSharedFlow()
+
     private val pending = ConcurrentHashMap<String, CompletableDeferred<InterceptDecision>>()
 
     fun setEnabled(enabled: Boolean) {
         _isEnabled.value = enabled
+        onEnabledChanged?.invoke(enabled)
         if (!enabled) {
             forwardAll()
         }
@@ -83,15 +100,69 @@ class InterceptManager {
         }
     }
 
-    fun resolve(id: String, action: InterceptAction, editedHeaders: String, editedBody: String) {
+    fun resolve(
+        id: String,
+        action: InterceptAction,
+        editedHeaders: String,
+        editedBody: String,
+        editedMethod: String? = null,
+        editedUrl: String? = null,
+        sendToRepeater: Boolean = false
+    ) {
+        val msg = _queue.value.firstOrNull { it.id == id }
+        if (sendToRepeater && msg != null) {
+            _repeaterHandoffs.tryEmit(
+                InterceptRepeaterHandoff(
+                    method = editedMethod?.trim()?.uppercase()?.ifBlank { msg.method } ?: msg.method,
+                    url = editedUrl?.trim()?.ifBlank { msg.url } ?: msg.url,
+                    headersText = editedHeaders,
+                    bodyText = editedBody,
+                    sourceApp = msg.sourceApp
+                )
+            )
+        }
         val deferred = pending[id] ?: return
-        deferred.complete(InterceptDecision(action, editedHeaders, editedBody))
+        deferred.complete(
+            InterceptDecision(
+                action = action,
+                editedHeadersText = editedHeaders,
+                editedBodyText = editedBody,
+                editedMethod = editedMethod?.trim()?.uppercase()?.takeIf { it.isNotEmpty() },
+                editedUrl = editedUrl?.trim()?.takeIf { it.isNotEmpty() },
+                sendToRepeater = sendToRepeater
+            )
+        )
+    }
+
+    fun copyToRepeater(
+        id: String,
+        editedHeaders: String,
+        editedBody: String,
+        editedMethod: String? = null,
+        editedUrl: String? = null
+    ) {
+        val msg = _queue.value.firstOrNull { it.id == id } ?: return
+        _repeaterHandoffs.tryEmit(
+            InterceptRepeaterHandoff(
+                method = editedMethod?.trim()?.uppercase()?.ifBlank { msg.method } ?: msg.method,
+                url = editedUrl?.trim()?.ifBlank { msg.url } ?: msg.url,
+                headersText = editedHeaders,
+                bodyText = editedBody,
+                sourceApp = msg.sourceApp
+            )
+        )
     }
 
     fun forwardAll() {
         _queue.value.forEach { msg ->
             pending[msg.id]?.complete(
-                InterceptDecision(InterceptAction.FORWARD, msg.headersText, msg.bodyText)
+                InterceptDecision(
+                    action = InterceptAction.FORWARD,
+                    editedHeadersText = msg.headersText,
+                    editedBodyText = msg.bodyText,
+                    editedMethod = msg.method,
+                    editedUrl = msg.url
+                )
             )
         }
     }
@@ -99,7 +170,13 @@ class InterceptManager {
     fun dropAll() {
         _queue.value.forEach { msg ->
             pending[msg.id]?.complete(
-                InterceptDecision(InterceptAction.DROP, msg.headersText, msg.bodyText)
+                InterceptDecision(
+                    action = InterceptAction.DROP,
+                    editedHeadersText = msg.headersText,
+                    editedBodyText = msg.bodyText,
+                    editedMethod = msg.method,
+                    editedUrl = msg.url
+                )
             )
         }
     }

@@ -12,6 +12,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,9 +28,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Language
@@ -43,7 +47,6 @@ import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.SwapHoriz
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
@@ -55,7 +58,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,9 +71,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -108,6 +116,13 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val projects by vm.projects.collectAsStateWithLifecycle()
     val activeProjectId by vm.activeProjectId.collectAsStateWithLifecycle()
     val caFingerprint by vm.caFingerprint.collectAsStateWithLifecycle()
+    val redirectedApps by vm.redirectedApps.collectAsStateWithLifecycle()
+
+    val savedPos = remember { vm.getScrollPosition("dashboard") }
+    val listState = rememberLazyListState(savedPos.first, savedPos.second)
+    DisposableEffect(Unit) {
+        onDispose { vm.saveScrollPosition("dashboard", listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) }
+    }
 
     val activeProjectName = projects.firstOrNull { it.id == activeProjectId }?.name ?: "Default Lab"
     val enabledIncludeCount = scopeRules.count { it.enabled && it.isInclude }
@@ -128,6 +143,7 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 840.dp),
@@ -141,15 +157,18 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
-                        Text(
-                            text = "BurpDroid",
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
+                    Column(modifier = Modifier.weight(1f)) {
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Text(
+                                text = "BurpDroid",
+                                style = MaterialTheme.typography.headlineLarge,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                        }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.horizontalScroll(rememberScrollState())
                         ) {
                             PillTag(text = activeProjectName, color = CyberCyan)
                             PillTag(
@@ -179,6 +198,7 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                     statusText = statusText,
                     activeConns = activeConns,
                     interceptPending = interceptQueue.size,
+                    redirectedCount = redirectedApps.size,
                     onToggle = onToggleProxyClick
                 )
             }
@@ -243,32 +263,42 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Shield,
-                                    contentDescription = "Local Root CA",
+                                    contentDescription = s.localRootCa,
                                     tint = BurpOrange,
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Text(
                                     text = s.localRootCa,
-                                    style = MaterialTheme.typography.titleMedium
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             PillTag(text = "RSA-2048", color = EmeraldOk)
                         }
                         Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "SHA-256: ${caFingerprint.take(47)}${if (caFingerprint.length > 47) "…" else ""}",
-                            fontFamily = MonoFontFamily,
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Text(
+                                text = "SHA-256: ${caFingerprint.take(47)}${if (caFingerprint.length > 47) "…" else ""}",
+                                fontFamily = MonoFontFamily,
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                         Spacer(modifier = Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                        ) {
                             OutlinedButton(
                                 onClick = {
                                     scope.launch {
@@ -276,52 +306,55 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                                         ShareHelper.shareTextFile(context, "burpdroid_ca.pem", pem, "application/x-pem-file")
                                     }
                                 },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("export_ca_button")
+                                modifier = Modifier.testTag("export_ca_button")
                             ) {
                                 Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(s.exportPem, maxLines = 1)
                             }
                             OutlinedButton(
-                                onClick = {
-                                    ShareHelper.copyToClipboard(context, "CA SHA-256", caFingerprint)
-                                },
+                                onClick = { ShareHelper.copyToClipboard(context, "CA SHA-256", caFingerprint) },
                                 modifier = Modifier.testTag("copy_ca_fp_button")
                             ) {
-                                Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy fingerprint", modifier = Modifier.size(16.dp))
+                                Icon(Icons.Outlined.ContentCopy, contentDescription = s.copy, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(s.copy, maxLines = 1)
                             }
                             OutlinedButton(
                                 onClick = { vm.regenerateCa() },
                                 modifier = Modifier.testTag("regen_ca_button")
                             ) {
-                                Icon(Icons.Outlined.Refresh, contentDescription = "Regenerate CA", modifier = Modifier.size(16.dp))
+                                Icon(Icons.Outlined.Refresh, contentDescription = s.regenerateCa, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(s.regenerateCa, maxLines = 1)
                             }
                         }
                     }
                 }
             }
 
-            // Quick Actions Grid
-            item {
-                SectionHeader(title = s.quickLaunch)
-            }
+            // Quick Actions (horizontally scrollable so labels never truncate/crowd)
+            item { SectionHeader(title = s.quickLaunch) }
             item {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    QuickActionTile(s.toolBrowserTitle.substringBefore(" "), Icons.Outlined.Language, CyberCyan, Modifier.weight(1f)) {
+                    QuickActionTile(s.toolBrowserTitle, Icons.Outlined.Language, CyberCyan, "browser") {
                         vm.openTool(ToolScreen.WEBVIEW_BROWSER)
                     }
-                    QuickActionTile(s.navRepeater, Icons.Outlined.Radar, BurpOrange, Modifier.weight(1f)) {
+                    QuickActionTile(s.toolAppInterceptTitle, Icons.Outlined.Apps, BurpOrange, "apps") {
+                        vm.openTool(ToolScreen.APP_INTERCEPTION)
+                    }
+                    QuickActionTile(s.navRepeater, Icons.Outlined.Radar, AmberWarn, "repeater") {
                         vm.navigateTo(MainNavDestination.REPEATER)
                     }
-                    QuickActionTile(s.toolQuettaTitle.substringBefore(" "), Icons.Outlined.Security, AmberWarn, Modifier.weight(1f)) {
+                    QuickActionTile(s.toolQuettaTitle, Icons.Outlined.Security, EmeraldOk, "quetta") {
                         vm.openTool(ToolScreen.QUETTA_EXTENSION)
                     }
-                    QuickActionTile(s.toolRootTitle.substringBefore(" "), Icons.Outlined.Code, EmeraldOk, Modifier.weight(1f)) {
+                    QuickActionTile(s.toolRootTitle, Icons.Outlined.Code, CoralRed, "root") {
                         vm.openTool(ToolScreen.ROOT_FEATURES)
                     }
                 }
@@ -346,16 +379,8 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                         ) {
                             Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = AmberWarn)
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = s.scopeEmptyTitle,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = AmberWarn
-                                )
-                                Text(
-                                    text = s.scopeEmptySubtitle,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Text(s.scopeEmptyTitle, style = MaterialTheme.typography.titleSmall, color = AmberWarn)
+                                Text(s.scopeEmptySubtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -363,9 +388,7 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             }
 
             // Recent Audit Log
-            item {
-                SectionHeader(title = s.recentAuditTitle)
-            }
+            item { SectionHeader(title = s.recentAuditTitle) }
             if (auditLogs.isEmpty()) {
                 item {
                     Text(
@@ -403,14 +426,16 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 if (log.url.isNotBlank()) {
-                                    Text(
-                                        text = log.url,
-                                        fontFamily = MonoFontFamily,
-                                        fontSize = 10.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                        Text(
+                                            text = log.url,
+                                            fontFamily = MonoFontFamily,
+                                            fontSize = 10.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -428,6 +453,7 @@ private fun ProxyHeroCard(
     statusText: String,
     activeConns: Int,
     interceptPending: Int,
+    redirectedCount: Int,
     onToggle: () -> Unit
 ) {
     val s = LocalAppStrings.current
@@ -467,7 +493,8 @@ private fun ProxyHeroCard(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
                     ) {
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.size(18.dp)) {
                             if (isRunning) {
@@ -492,13 +519,15 @@ private fun ProxyHeroCard(
                                 style = MaterialTheme.typography.labelMedium,
                                 color = accent
                             )
-                            Text(
-                                text = endpoint,
-                                fontFamily = MonoFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 20.sp,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Text(
+                                    text = endpoint,
+                                    fontFamily = MonoFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 20.sp,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
                         }
                     }
 
@@ -518,18 +547,23 @@ private fun ProxyHeroCard(
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (isRunning) s.stop else s.start, fontWeight = FontWeight.Bold)
+                        Text(if (isRunning) s.stop else s.start, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    PillTag(text = statusText, color = if (isRunning) EmeraldOk else Color(0xFF94A3B8))
-                    PillTag(text = "$activeConns conns", color = CyberCyan)
+                    PillTag(text = if (isRunning) s.active else s.standby, color = if (isRunning) EmeraldOk else Color(0xFF94A3B8))
+                    PillTag(text = "$activeConns ${s.connectionsSuffix}", color = CyberCyan)
                     if (interceptPending > 0) {
-                        PillTag(text = "$interceptPending paused", color = AmberWarn)
+                        PillTag(text = "$interceptPending ${s.pausedSuffix}", color = AmberWarn)
+                    }
+                    if (redirectedCount > 0) {
+                        PillTag(text = "$redirectedCount ${s.appRedirectBadge}", color = BurpOrange)
                     }
                 }
             }
@@ -542,22 +576,21 @@ private fun QuickActionTile(
     label: String,
     icon: ImageVector,
     accent: Color,
-    modifier: Modifier = Modifier,
+    tagSuffix: String,
     onClick: () -> Unit
 ) {
     Surface(
-        modifier = modifier
-            .height(76.dp)
+        modifier = Modifier
+            .widthIn(min = 104.dp)
+            .height(78.dp)
             .clickable(onClick = onClick)
-            .testTag("quick_action_${label.lowercase()}"),
+            .testTag("quick_action_$tagSuffix"),
         color = MaterialTheme.colorScheme.surface,
         shape = MaterialTheme.shapes.medium,
         border = BorderStroke(1.dp, BorderSubtle)
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(8.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {

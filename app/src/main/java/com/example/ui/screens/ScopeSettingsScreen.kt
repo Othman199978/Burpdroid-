@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,9 +18,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Folder
@@ -37,6 +40,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,8 +48,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -93,7 +99,7 @@ fun ScopeScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(s.targetScopeTitle, style = MaterialTheme.typography.headlineSmall)
                         Text(
                             text = s.targetScopeSubtitle,
@@ -131,44 +137,47 @@ fun ScopeScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                                 modifier = Modifier.testTag("scope_type_exclude")
                             )
                         }
-                        OutlinedTextField(
-                            value = patternInput,
-                            onValueChange = { patternInput = it },
-                            label = { Text("Domain / Wildcard (e.g. *.lab.local or 127.0.0.1)") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth().testTag("scope_pattern_input")
-                        )
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            OutlinedTextField(
+                                value = patternInput,
+                                onValueChange = { patternInput = it },
+                                label = { Text("*.lab.local / 127.0.0.1") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth().testTag("scope_pattern_input")
+                            )
+                        }
                         OutlinedTextField(
                             value = noteInput,
                             onValueChange = { noteInput = it },
-                            label = { Text("Note (optional)") },
+                            label = { Text(s.noteOptional) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
-                                onClick = {
-                                    vm.addScopeRule(patternInput, isInclude, noteInput)
-                                    patternInput = ""; noteInput = ""
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = BurpOrange, contentColor = Color(0xFF1A0900)),
-                                modifier = Modifier.weight(1f).height(48.dp).testTag("scope_add_button")
-                            ) {
-                                Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(s.addRule, fontWeight = FontWeight.Bold)
-                            }
+                        Button(
+                            onClick = {
+                                vm.addScopeRule(patternInput, isInclude, noteInput)
+                                patternInput = ""; noteInput = ""
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = BurpOrange, contentColor = Color(0xFF1A0900)),
+                            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("scope_add_button")
+                        ) {
+                            Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(s.addRule, fontWeight = FontWeight.Bold)
                         }
-                        // Quick lab presets
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        // Scrollable quick presets
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.horizontalScroll(rememberScrollState())
+                        ) {
                             OutlinedButton(onClick = { vm.addScopeRule("127.0.0.1", true, "Loopback") }) {
-                                Text("+ 127.0.0.1", fontSize = 11.sp)
+                                Text("+ 127.0.0.1", fontSize = 11.sp, maxLines = 1)
                             }
                             OutlinedButton(onClick = { vm.addScopeRule("localhost", true, "Localhost") }) {
-                                Text("+ localhost", fontSize = 11.sp)
+                                Text("+ localhost", fontSize = 11.sp, maxLines = 1)
                             }
                             OutlinedButton(onClick = { vm.addScopeRule("10.0.2.2", true, "Emulator Host") }) {
-                                Text("+ 10.0.2.2", fontSize = 11.sp)
+                                Text("+ 10.0.2.2", fontSize = 11.sp, maxLines = 1)
                             }
                         }
                     }
@@ -188,13 +197,15 @@ fun ScopeScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                             Text(s.scopeTester, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                             ScopeBadge(testEval.isInScope)
                         }
-                        OutlinedTextField(
-                            value = testUrl,
-                            onValueChange = { testUrl = it },
-                            label = { Text(s.urlToEvaluate) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth().testTag("scope_tester_input")
-                        )
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            OutlinedTextField(
+                                value = testUrl,
+                                onValueChange = { testUrl = it },
+                                label = { Text(s.urlToEvaluate) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth().testTag("scope_tester_input")
+                            )
+                        }
                         Text(
                             text = testEval.reason,
                             style = MaterialTheme.typography.bodySmall,
@@ -209,8 +220,8 @@ fun ScopeScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                 item {
                     EmptyStateCard(
                         icon = Icons.Outlined.VerifiedUser,
-                        title = "No Scope Rules Yet",
-                        subtitle = "Active tools (Repeater, Intruder) will refuse all requests until you authorize a target host."
+                        title = s.noScopeRules,
+                        subtitle = s.scopeEmptySubtitle
                     )
                 }
             } else {
@@ -227,18 +238,20 @@ fun ScopeScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             PillTag(
-                                text = if (rule.isInclude) "INCLUDE" else "EXCLUDE",
+                                text = if (rule.isInclude) s.include else s.exclude,
                                 color = if (rule.isInclude) EmeraldOk else CoralRed
                             )
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(rule.pattern, fontFamily = MonoFontFamily, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                    Text(rule.pattern, fontFamily = MonoFontFamily, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                }
                                 if (rule.note.isNotBlank()) {
                                     Text(rule.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                             Switch(checked = rule.enabled, onCheckedChange = { vm.toggleScopeRule(rule) })
                             IconButton(onClick = { vm.deleteScopeRule(rule.id) }) {
-                                Icon(Icons.Outlined.Delete, contentDescription = "Delete rule", tint = CoralRed, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Outlined.Delete, contentDescription = s.delete, tint = CoralRed, modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -279,6 +292,9 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     val cfg by vm.proxyConfig.collectAsStateWithLifecycle()
     val autoAnalyze by vm.autoAnalyze.collectAsStateWithLifecycle()
     val languageCode by vm.languageCode.collectAsStateWithLifecycle()
+    val syntaxLight by vm.syntaxLightTheme.collectAsStateWithLifecycle()
+    val isRestoring by vm.isRestoringNetwork.collectAsStateWithLifecycle()
+    val lastRestore by vm.lastRestoreReport.collectAsStateWithLifecycle()
     val projects by vm.projects.collectAsStateWithLifecycle()
     val activeProjectId by vm.activeProjectId.collectAsStateWithLifecycle()
 
@@ -322,11 +338,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(s.languageLabel, style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            text = s.languageSubtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Text(s.languageSubtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                             FilterChip(
                                 selected = languageCode == "en",
@@ -345,6 +357,67 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 }
             }
 
+            // Syntax Highlight Theme Selector (Issue 7)
+            item {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = MaterialTheme.shapes.large,
+                    border = BorderStroke(1.dp, BorderSubtle),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(s.syntaxThemeTitle, style = MaterialTheme.typography.titleMedium)
+                        Text(s.syntaxThemeSubtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            FilterChip(
+                                selected = !syntaxLight,
+                                onClick = { vm.setSyntaxLightTheme(false) },
+                                label = { Text(s.syntaxDark) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            FilterChip(
+                                selected = syntaxLight,
+                                onClick = { vm.setSyntaxLightTheme(true) },
+                                label = { Text(s.syntaxLight) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Emergency Network Restoration Card (Issue 4)
+            item {
+                Surface(
+                    color = CoralRed.copy(alpha = 0.08f),
+                    shape = MaterialTheme.shapes.large,
+                    border = BorderStroke(1.dp, CoralRed.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(s.emergencyRestore, style = MaterialTheme.typography.titleMedium, color = CoralRed)
+                        Text(s.emergencyRestoreConfirmBody, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Button(
+                            onClick = { vm.emergencyRestoreNetwork() },
+                            enabled = !isRestoring,
+                            colors = ButtonDefaults.buttonColors(containerColor = CoralRed, contentColor = Color(0xFF2B0000)),
+                            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("settings_emergency_restore_btn")
+                        ) {
+                            Icon(Icons.Filled.HealthAndSafety, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (isRestoring) s.restoringNetwork else s.emergencyRestore, fontWeight = FontWeight.Bold)
+                        }
+                        lastRestore?.let { r ->
+                            Text(
+                                text = r.summary(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (r.success) EmeraldOk else CoralRed
+                            )
+                        }
+                    }
+                }
+            }
+
             item {
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
@@ -355,7 +428,9 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(s.localProxyServer, style = MaterialTheme.typography.titleMedium)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(value = bindHost, onValueChange = { bindHost = it }, label = { Text(s.bindHost) }, singleLine = true, modifier = Modifier.weight(1.4f))
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                OutlinedTextField(value = bindHost, onValueChange = { bindHost = it }, label = { Text(s.bindHost) }, singleLine = true, modifier = Modifier.weight(1.4f))
+                            }
                             OutlinedTextField(value = portStr, onValueChange = { portStr = it }, label = { Text(s.port) }, singleLine = true, modifier = Modifier.weight(1f))
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -383,19 +458,26 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(s.upstreamProxy, style = MaterialTheme.typography.titleMedium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.horizontalScroll(rememberScrollState())
+                        ) {
                             UpstreamProxyType.entries.forEach { t ->
-                                FilterChip(selected = upType == t, onClick = { upType = t }, label = { Text(t.name) })
+                                FilterChip(
+                                    selected = upType == t,
+                                    onClick = { upType = t },
+                                    label = { Text(if (t == UpstreamProxyType.NONE) s.upstreamNone else t.name, maxLines = 1) }
+                                )
                             }
                         }
                         if (upType != UpstreamProxyType.NONE) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedTextField(value = upHost, onValueChange = { upHost = it }, label = { Text("Upstream Host") }, singleLine = true, modifier = Modifier.weight(1.5f))
-                                OutlinedTextField(value = upPort, onValueChange = { upPort = it }, label = { Text("Port") }, singleLine = true, modifier = Modifier.weight(0.8f))
+                                OutlinedTextField(value = upHost, onValueChange = { upHost = it }, label = { Text(s.upstreamHost) }, singleLine = true, modifier = Modifier.weight(1.5f))
+                                OutlinedTextField(value = upPort, onValueChange = { upPort = it }, label = { Text(s.upstreamPort) }, singleLine = true, modifier = Modifier.weight(0.8f))
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedTextField(value = upUser, onValueChange = { upUser = it }, label = { Text("User (opt)") }, singleLine = true, modifier = Modifier.weight(1f))
-                                OutlinedTextField(value = upPass, onValueChange = { upPass = it }, label = { Text("Pass (opt)") }, singleLine = true, modifier = Modifier.weight(1f))
+                                OutlinedTextField(value = upUser, onValueChange = { upUser = it }, label = { Text("User") }, singleLine = true, modifier = Modifier.weight(1f))
+                                OutlinedTextField(value = upPass, onValueChange = { upPass = it }, label = { Text("Pass") }, singleLine = true, modifier = Modifier.weight(1f))
                             }
                         }
                         Button(
@@ -438,9 +520,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                     Button(onClick = {
                         vm.createProject(newProjName)
                         newProjName = ""
-                    }) {
-                        Text(s.create)
-                    }
+                    }) { Text(s.create) }
                 }
             }
             items(projects, key = { it.id }) { proj ->
@@ -464,7 +544,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                             }
                         }
                         if (isActive) {
-                            PillTag(s.active, EmeraldOk)
+                            PillTag(s.activeBadge, EmeraldOk)
                         } else {
                             OutlinedButton(onClick = { vm.switchProject(proj.id) }) { Text(s.switchAction) }
                             IconButton(onClick = { vm.deleteProject(proj.id) }) {

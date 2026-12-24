@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Archive
@@ -32,6 +34,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,8 +43,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -97,28 +102,34 @@ fun QuettaExtensionScreen(vm: MainViewModel, onBack: () -> Unit) {
                             horizontalArrangement = Arrangement.SpaceBetween,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(s.quettaBridgeTitle, style = MaterialTheme.typography.titleMedium)
+                            Text(s.quettaBridgeTitle, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                             PillTag(
-                                text = if (proxyRunning) s.active else s.standby,
+                                text = if (proxyRunning) s.quettaStatusRunning else s.quettaStatusStopped,
                                 color = if (proxyRunning) EmeraldOk else AmberWarn
                             )
                         }
-                        Text(
-                            text = "http://${bridgeHost.ifBlank { "127.0.0.1" }}:${bridgePortStr.ifBlank { "8080" }}/__burpdroid/{status,ingest,intercept/toggle}",
-                            fontFamily = MonoFontFamily,
-                            fontSize = 11.sp,
-                            color = CyberCyan
-                        )
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Text(
+                                text = "http://${bridgeHost.ifBlank { "127.0.0.1" }}:${bridgePortStr.ifBlank { "8080" }}/__burpdroid/{status,ingest,intercept/toggle}",
+                                fontFamily = MonoFontFamily,
+                                fontSize = 11.sp,
+                                color = CyberCyan
+                            )
+                        }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
                         ) {
                             PillTag("${s.quettaIngestCount}: $ingestCount", CyberCyan)
                             if (!proxyRunning) {
-                                OutlinedButton(onClick = { vm.toggleProxy() }, modifier = Modifier.testTag("quetta_start_proxy_btn")) {
+                                OutlinedButton(
+                                    onClick = { vm.toggleProxy() },
+                                    modifier = Modifier.height(48.dp).testTag("quetta_start_proxy_btn")
+                                ) {
                                     Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text(s.browserStartProxy)
+                                    Text(s.browserStartProxy, maxLines = 1)
                                 }
                             }
                         }
@@ -137,23 +148,28 @@ fun QuettaExtensionScreen(vm: MainViewModel, onBack: () -> Unit) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(Icons.Outlined.Extension, contentDescription = null, tint = BurpOrange)
-                            Text("CRX3 Generator (Manifest V3)", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                if (s.isRtl) "مولّد CRX3 (Manifest V3)" else "CRX3 Generator (Manifest V3)",
+                                style = MaterialTheme.typography.titleMedium
+                            )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
-                                value = bridgeHost,
-                                onValueChange = { bridgeHost = it },
-                                label = { Text(s.bindHost) },
-                                singleLine = true,
-                                modifier = Modifier.weight(1.4f).testTag("quetta_host_input")
-                            )
-                            OutlinedTextField(
-                                value = bridgePortStr,
-                                onValueChange = { bridgePortStr = it },
-                                label = { Text(s.port) },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f).testTag("quetta_port_input")
-                            )
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = bridgeHost,
+                                    onValueChange = { bridgeHost = it },
+                                    label = { Text(s.bindHost) },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1.4f).testTag("quetta_host_input")
+                                )
+                                OutlinedTextField(
+                                    value = bridgePortStr,
+                                    onValueChange = { bridgePortStr = it },
+                                    label = { Text(s.port) },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f).testTag("quetta_port_input")
+                                )
+                            }
                         }
                         Button(
                             onClick = {
@@ -178,21 +194,30 @@ fun QuettaExtensionScreen(vm: MainViewModel, onBack: () -> Unit) {
                                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = EmeraldOk, modifier = Modifier.size(18.dp))
-                                        Text("burpdroid.crx ready (${art.crxBytes.size / 1024} KB)", style = MaterialTheme.typography.titleSmall, color = EmeraldOk)
+                                        Text(
+                                            if (s.isRtl) "burpdroid.crx جاهز (${art.crxBytes.size / 1024} KB)" else "burpdroid.crx ready (${art.crxBytes.size / 1024} KB)",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = EmeraldOk
+                                        )
                                     }
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text("ID: ${art.extensionId}", fontFamily = MonoFontFamily, fontSize = 10.sp, color = CyberCyan, modifier = Modifier.weight(1f))
-                                        OutlinedButton(onClick = { ShareHelper.copyToClipboard(context, "Extension ID", art.extensionId) }) {
-                                            Icon(Icons.Outlined.ContentCopy, contentDescription = s.copy, modifier = Modifier.size(14.dp))
+                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text("ID: ${art.extensionId}", fontFamily = MonoFontFamily, fontSize = 10.sp, color = CyberCyan, modifier = Modifier.weight(1f))
+                                            OutlinedButton(onClick = { ShareHelper.copyToClipboard(context, "Extension ID", art.extensionId) }) {
+                                                Icon(Icons.Outlined.ContentCopy, contentDescription = s.copy, modifier = Modifier.size(14.dp))
+                                            }
                                         }
+                                        Text(
+                                            text = "CRX3 (RSA-2048 SHA256withRSA) · ${art.host}:${art.port}",
+                                            fontFamily = MonoFontFamily,
+                                            fontSize = 10.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
                                     }
-                                    Text(
-                                        text = "Format: CRX3 (RSA-2048 SHA256withRSA) · Endpoint: ${art.host}:${art.port}",
-                                        fontFamily = MonoFontFamily,
-                                        fontSize = 10.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                                    ) {
                                         Button(
                                             onClick = {
                                                 ShareHelper.shareBinaryFile(
@@ -203,7 +228,7 @@ fun QuettaExtensionScreen(vm: MainViewModel, onBack: () -> Unit) {
                                                 )
                                             },
                                             colors = ButtonDefaults.buttonColors(containerColor = CyberCyan, contentColor = Color(0xFF002026)),
-                                            modifier = Modifier.weight(1f).height(48.dp).testTag("quetta_share_crx_btn")
+                                            modifier = Modifier.height(48.dp).testTag("quetta_share_crx_btn")
                                         ) {
                                             Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(modifier = Modifier.width(4.dp))
@@ -218,7 +243,7 @@ fun QuettaExtensionScreen(vm: MainViewModel, onBack: () -> Unit) {
                                                     mimeType = "application/zip"
                                                 )
                                             },
-                                            modifier = Modifier.weight(1f).height(48.dp).testTag("quetta_share_zip_btn")
+                                            modifier = Modifier.height(48.dp).testTag("quetta_share_zip_btn")
                                         ) {
                                             Icon(Icons.Outlined.Archive, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(modifier = Modifier.width(4.dp))
@@ -242,11 +267,14 @@ fun QuettaExtensionScreen(vm: MainViewModel, onBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        CompatRow("Manifest V3 + Service Worker", "SUPPORTED", EmeraldOk)
-                        CompatRow("chrome.webRequest (Headers & Form Body)", "SUPPORTED", EmeraldOk)
-                        CompatRow("chrome.storage.local (Settings & Counter)", "SUPPORTED", EmeraldOk)
-                        CompatRow("chrome.proxy.settings (Auto-routing)", "FEATURE-CHECKED", AmberWarn)
-                        CompatRow("Response body capture", "VIA PROXY ENGINE", CyberCyan)
+                        val supported = if (s.isRtl) "مدعوم" else "SUPPORTED"
+                        val checked = if (s.isRtl) "تحقق تلقائي" else "FEATURE-CHECKED"
+                        val viaProxy = if (s.isRtl) "عبر الوكيل" else "VIA PROXY ENGINE"
+                        CompatRow("Manifest V3 + Service Worker", supported, EmeraldOk)
+                        CompatRow("chrome.webRequest", supported, EmeraldOk)
+                        CompatRow("chrome.storage.local", supported, EmeraldOk)
+                        CompatRow("chrome.proxy.settings", checked, AmberWarn)
+                        CompatRow(if (s.isRtl) "محتوى الاستجابة الكامل" else "Response body capture", viaProxy, CyberCyan)
                         Text(
                             text = if (s.isRtl) {
                                 "لا يسمح Chromium MV3 بقراءة محتوى الاستجابة مباشرة داخل webRequest، لذلك تُلتقط الترويسات وطلبات الإرسال من الإضافة، وتُلتقط الاستجابات الكاملة (مع فك GZIP/Brotli) عند تفعيل توجيه الوكيل + شهادة BurpDroid CA."
@@ -270,26 +298,7 @@ fun QuettaExtensionScreen(vm: MainViewModel, onBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val steps = if (s.isRtl) {
-                            listOf(
-                                "1. اضغط 'توليد burpdroid.crx' ثم احفظ الملف (أو ملف .zip كبديل).",
-                                "2. افتح متصفح Quetta ← القائمة ← الإضافات (Extensions).",
-                                "3. فعّل وضع المطوّر (Developer Mode).",
-                                "4. اختر التثبيت من ملف (.crx أو .zip) وحدد burpdroid.crx.",
-                                "5. شغّل الوكيل داخل BurpDroid (127.0.0.1:8080).",
-                                "6. افتح إضافة BurpDroid داخل Quetta واضغط Save & Connect، ثم تصفّح لمشاهدة الطلبات الفعلية داخل تبويب الحركة."
-                            )
-                        } else {
-                            listOf(
-                                "1. Tap 'Generate burpdroid.crx' and save/share the file (or the .zip fallback).",
-                                "2. Open Quetta Browser → Menu → Extensions.",
-                                "3. Enable Developer Mode inside Quetta Extensions settings.",
-                                "4. Choose Install from .crx / .zip and select burpdroid.crx.",
-                                "5. Start the local proxy server in BurpDroid (127.0.0.1:8080).",
-                                "6. Open the BurpDroid extension popup in Quetta, tap Save & Connect, and browse to see live captures inside Traffic → History (source: QUETTA_EXT)."
-                            )
-                        }
-                        steps.forEach { step ->
+                        s.quettaInstallSteps.lines().forEach { step ->
                             Text(step, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
                         }
                     }

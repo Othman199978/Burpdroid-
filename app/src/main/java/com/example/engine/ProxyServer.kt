@@ -6,6 +6,7 @@ import com.example.common.InterceptAction
 import com.example.common.InterceptedMessage
 import com.example.common.PluginMessageContext
 import com.example.common.ProxyConfig
+import com.example.common.ResourceClassifier
 import com.example.common.ScopeEngine
 import com.example.common.UpstreamProxyType
 import com.example.common.WsFrameRecord
@@ -67,7 +68,8 @@ class ProxyServer(
     private val repository: BurpDroidRepository,
     private val interceptManager: InterceptManager,
     private val matchReplaceEngine: MatchReplaceEngine,
-    private val pluginManager: PluginManager
+    private val pluginManager: PluginManager,
+    private val sourceAppResolver: (Int) -> String = { "" }
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var serverJob: Job? = null
@@ -187,6 +189,8 @@ class ProxyServer(
             tlsSocket.useClientMode = false
             tlsSocket.startHandshake()
 
+            val clientPort = client.port
+            val resolvedApp = runCatching { sourceAppResolver(clientPort) }.getOrDefault("")
             handleHttpConversation(
                 clientIn = BufferedInputStream(tlsSocket.getInputStream()),
                 clientOut = tlsSocket.getOutputStream(),
@@ -195,10 +199,13 @@ class ProxyServer(
                 defaultPort = port,
                 config = config,
                 preReadFirstLine = null,
-                isLoopbackClient = client.inetAddress?.isLoopbackAddress == true
+                isLoopbackClient = client.inetAddress?.isLoopbackAddress == true,
+                sourceApp = resolvedApp
             )
             tlsSocket.close()
         } else {
+            val clientPort = client.port
+            val resolvedApp = runCatching { sourceAppResolver(clientPort) }.getOrDefault("")
             handleHttpConversation(
                 clientIn = clientIn,
                 clientOut = clientOut,
@@ -207,7 +214,8 @@ class ProxyServer(
                 defaultPort = 80,
                 config = config,
                 preReadFirstLine = firstLine,
-                isLoopbackClient = client.inetAddress?.isLoopbackAddress == true
+                isLoopbackClient = client.inetAddress?.isLoopbackAddress == true,
+                sourceApp = resolvedApp
             )
         }
     }
@@ -220,7 +228,8 @@ class ProxyServer(
         defaultPort: Int,
         config: ProxyConfig,
         preReadFirstLine: String?,
-        isLoopbackClient: Boolean = false
+        isLoopbackClient: Boolean = false,
+        sourceApp: String = ""
     ) {
         var first = preReadFirstLine
         while (true) {
@@ -229,35 +238,36 @@ class ProxyServer(
             if (reqLine.isBlank()) continue
             val parts = reqLine.split(" ")
             if (parts.size < 3) break
-            val method = parts[0].uppercase()
+            var method = parts[0].uppercase()
             val rawTarget = parts[1]
             val version = parts[2]
 
             val reqHeaders = readHeaders(clientIn)
             val hostHeader = reqHeaders.firstOrNull { it.first.equals("Host", true) }?.second ?: defaultHost
             val parsedUri = try { URI(rawTarget) } catch (_: Exception) { null }
-            val scheme = if (isHttps) "https" else (parsedUri?.scheme ?: "http")
-            val host = (parsedUri?.host ?: hostHeader.substringBefore(':')).ifBlank { defaultHost }
-            val port = when {
+            var scheme = if (isHttps) "https" else (parsedUri?.scheme ?: "http")
+            var host = (parsedUri?.host ?: hostHeader.substringBefore(':')).ifBlank { defaultHost }
+            var port = when {
                 (parsedUri?.port ?: -1) > 0 -> parsedUri!!.port
                 hostHeader.contains(':') -> hostHeader.substringAfter(':').toIntOrNull() ?: defaultPort
                 isHttps -> 443
                 else -> 80
             }
-            val path = if (rawTarget.startsWith("http://") || rawTarget.startsWith("https://")) {
+            var path = if (rawTarget.startsWith("http://") || rawTarget.startsWith("https://")) {
                 val p = parsedUri?.rawPath?.ifBlank { "/" } ?: "/"
                 val q = parsedUri?.rawQuery
                 if (!q.isNullOrEmpty()) "$p?$q" else p
             } else {
                 rawTarget
             }
-            val fullUrl = buildString {
+            var fullUrl = buildString {
                 append("$scheme://$host")
                 if (!((scheme == "http" && port == 80) || (scheme == "https" && port == 443))) {
                     append(":$port")
                 }
                 append(path)
             }
+            var effectiveIsHttps = isHttps
 
             var reqBodyBytes = readBodyBytes(clientIn, reqHeaders)
             var reqHeadersText = reqHeaders.joinToString("\n") { "${it.first}: ${it.second}" }
@@ -304,6 +314,8 @@ class ProxyServer(
             }
 
             // Intercept Pause (Request)
+            var reqEditedByIntercept = false
+            val reqCategory = ResourceClassifier.classify(fullUrl, path, reqContentType, reqHeadersText)
             if (interceptManager.shouldIntercept(HttpDirection.REQUEST, fullUrl, method, reqContentType, inScope)) {
                 val decision = interceptManager.pauseForReview(
                     InterceptedMessage(
@@ -311,14 +323,39 @@ class ProxyServer(
                         method = method,
                         url = fullUrl,
                         headersText = reqHeadersText,
-                        bodyText = reqBodyText
+                        bodyText = reqBodyText,
+                        sourceApp = sourceApp.ifBlank { "Proxy" },
+                        resourceCategory = reqCategory
                     )
                 )
                 if (decision.action == InterceptAction.DROP) {
-                    val droppedResp = "HTTP/1.1 502 Dropped by BurpDroid\r\nContent-Length: 20\r\nConnection: close\r\n\r\nDropped by user.\r\n\r\n"
+                    val droppedResp = "HTTP/1.1 502 Dropped by BurpDroid\r\nContent-Length: 18\r\nConnection: close\r\n\r\nDropped by user.\r\n"
                     clientOut.write(droppedResp.toByteArray(Charsets.US_ASCII))
                     clientOut.flush()
                     break
+                }
+                val newMethod = decision.editedMethod?.trim()?.uppercase()
+                if (!newMethod.isNullOrEmpty() && newMethod != method) {
+                    method = newMethod
+                    reqEditedByIntercept = true
+                }
+                val newUrl = decision.editedUrl?.trim()
+                if (!newUrl.isNullOrEmpty() && newUrl != fullUrl) {
+                    val editedUri = try { URI(newUrl) } catch (_: Exception) { null }
+                    if (editedUri != null && !editedUri.host.isNullOrBlank()) {
+                        scheme = (editedUri.scheme ?: scheme).lowercase()
+                        effectiveIsHttps = scheme == "https"
+                        host = editedUri.host
+                        port = if (editedUri.port > 0) editedUri.port else if (effectiveIsHttps) 443 else 80
+                        val ep = editedUri.rawPath?.ifBlank { "/" } ?: "/"
+                        val eq = editedUri.rawQuery
+                        path = if (!eq.isNullOrEmpty()) "$ep?$eq" else ep
+                        fullUrl = newUrl
+                        reqEditedByIntercept = true
+                    }
+                }
+                if (decision.editedHeadersText != reqHeadersText || decision.editedBodyText != reqBodyText) {
+                    reqEditedByIntercept = true
                 }
                 reqHeadersText = decision.editedHeadersText
                 reqBodyText = decision.editedBodyText
@@ -328,7 +365,7 @@ class ProxyServer(
             // Open upstream socket (direct or chained HTTP/SOCKS5 proxy)
             val startNs = System.nanoTime()
             val upstream = try {
-                openUpstreamSocket(host, port, isHttps, config)
+                openUpstreamSocket(host, port, effectiveIsHttps, config)
             } catch (e: Exception) {
                 val errBody = "BurpDroid Upstream Error: ${e.message}".toByteArray(StandardCharsets.UTF_8)
                 val errResp = "HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain\r\nContent-Length: ${errBody.size}\r\nConnection: close\r\n\r\n"
@@ -346,7 +383,12 @@ class ProxyServer(
                 val forwardHeaders = HttpFormatters.parseHeadersText(reqHeadersText)
                     .filterNot { it.name.equals("Proxy-Connection", true) || it.name.equals("Proxy-Authorization", true) }
                     .toMutableList()
-                val reqModified = mrReq.appliedEvents.isNotEmpty() || pluginReq.body != String(reqBodyBytes, StandardCharsets.UTF_8)
+                val reqModified = reqEditedByIntercept || mrReq.appliedEvents.isNotEmpty() || pluginReq.body != String(reqBodyBytes, StandardCharsets.UTF_8)
+                if (reqEditedByIntercept) {
+                    val hostVal = if ((effectiveIsHttps && port == 443) || (!effectiveIsHttps && port == 80)) host else "$host:$port"
+                    forwardHeaders.removeAll { it.name.equals("Host", true) }
+                    forwardHeaders.add(0, com.example.common.ParsedHeader("Host", hostVal))
+                }
                 if (reqModified && reqBodyBytes.isNotEmpty()) {
                     forwardHeaders.removeAll { it.name.equals("Content-Length", true) || it.name.equals("Transfer-Encoding", true) }
                     forwardHeaders.add(com.example.common.ParsedHeader("Content-Length", reqBodyBytes.size.toString()))
@@ -356,7 +398,7 @@ class ProxyServer(
                     forwardHeaders.add(com.example.common.ParsedHeader("Connection", "close"))
                 }
 
-                val sendTarget = if (!isHttps && config.upstreamType == UpstreamProxyType.HTTP) fullUrl else path
+                val sendTarget = if (!effectiveIsHttps && config.upstreamType == UpstreamProxyType.HTTP) fullUrl else path
                 val reqOutBuf = ByteArrayOutputStream()
                 reqOutBuf.write("$method $sendTarget $version\r\n".toByteArray(Charsets.US_ASCII))
                 forwardHeaders.forEach { h ->
@@ -410,6 +452,7 @@ class ProxyServer(
                 respBodyTextForLog = pluginResp.body
 
                 // Intercept Pause (Response)
+                val finalCategory = ResourceClassifier.classify(fullUrl, path, respContentType, reqHeadersText)
                 if (interceptManager.shouldIntercept(HttpDirection.RESPONSE, fullUrl, method, respContentType, inScope)) {
                     val decision = interceptManager.pauseForReview(
                         InterceptedMessage(
@@ -419,7 +462,9 @@ class ProxyServer(
                             statusCode = statusCode,
                             reasonPhrase = reason,
                             headersText = respHeadersText,
-                            bodyText = respBodyTextForLog
+                            bodyText = respBodyTextForLog,
+                            sourceApp = sourceApp.ifBlank { "Proxy" },
+                            resourceCategory = finalCategory
                         )
                     )
                     if (decision.action == InterceptAction.DROP) break
@@ -455,7 +500,10 @@ class ProxyServer(
                 }
                 clientOut.flush()
 
-                // Persist to Room History + Passive Analysis
+                // Persist to unified Room History + Passive Analysis
+                val finalMime = ResourceClassifier.shortMime(respContentType)
+                val finalSourceApp = sourceApp.ifBlank { "Proxy" }
+                val finalInScope = ScopeEngine.evaluate(fullUrl, repository.currentScopeModels()).isInScope
                 val entity = HttpHistoryEntity(
                     method = method,
                     scheme = scheme,
@@ -464,7 +512,7 @@ class ProxyServer(
                     path = path.substringBefore('?'),
                     query = path.substringAfter('?', ""),
                     url = fullUrl,
-                    isHttps = isHttps,
+                    isHttps = effectiveIsHttps,
                     requestHeaders = reqHeadersText,
                     requestBody = reqBodyText.take(64_000),
                     statusCode = statusCode,
@@ -474,9 +522,13 @@ class ProxyServer(
                     contentType = respContentType,
                     contentLength = decodedBytes.size,
                     durationMs = durationMs,
-                    inScope = inScope,
-                    source = "PROXY"
+                    inScope = finalInScope,
+                    source = "PROXY",
+                    resourceCategory = finalCategory.name,
+                    mimeType = finalMime,
+                    sourceApp = finalSourceApp
                 )
+                repository.recordHistorySignature(method, fullUrl, statusCode)
                 val histId = repository.addHistory(entity)
                 if (repository.autoAnalyze.value) {
                     val findings = PassiveAnalyzer.analyze(entity.copy(id = histId))
@@ -570,6 +622,8 @@ class ProxyServer(
                     val source = (obj["source"]?.jsonPrimitive?.contentOrNull ?: "QUETTA_EXT").take(24)
 
                     val inScope = ScopeEngine.evaluate(rawUrl, repository.currentScopeModels()).isInScope
+                    val extCategory = ResourceClassifier.classify(rawUrl, path, contentType, reqHeaders)
+                    val extMime = ResourceClassifier.shortMime(contentType)
                     val entity = HttpHistoryEntity(
                         method = reqMethod,
                         scheme = scheme,
@@ -589,17 +643,23 @@ class ProxyServer(
                         contentLength = respBody.toByteArray(StandardCharsets.UTF_8).size,
                         durationMs = durationMs,
                         inScope = inScope,
-                        source = source
+                        source = source,
+                        resourceCategory = extCategory.name,
+                        mimeType = extMime,
+                        sourceApp = if (source == "QUETTA_EXT") "Quetta Ext" else source
                     )
-                    val histId = repository.addHistory(entity)
-                    if (repository.autoAnalyze.value) {
+                    val histId = repository.addHistoryIfNotDuplicate(entity)
+                    if (histId > 0 && repository.autoAnalyze.value) {
                         val findings = PassiveAnalyzer.analyze(entity.copy(id = histId))
                         repository.replaceFindingsForHistory(histId, findings)
                     }
-                    _extensionIngestCount.value = _extensionIngestCount.value + 1
+                    if (histId > 0) {
+                        _extensionIngestCount.value = _extensionIngestCount.value + 1
+                    }
                     val respJson = buildJsonObject {
                         put("ok", true)
                         put("historyId", histId)
+                        put("deduplicated", histId < 0)
                         put("inScope", inScope)
                         put("extensionIngestCount", _extensionIngestCount.value)
                     }.toString()

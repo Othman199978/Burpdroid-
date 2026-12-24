@@ -35,6 +35,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,9 +44,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -56,6 +59,7 @@ import com.example.ui.components.PillTag
 import com.example.ui.components.ScopeBadge
 import com.example.ui.components.ShareHelper
 import com.example.ui.components.StatusBadge
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.BorderSubtle
 import com.example.ui.theme.BurpOrange
 import com.example.ui.theme.CoralDark
@@ -69,6 +73,7 @@ import com.example.ui.theme.MonoFontFamily
 fun IntruderToolScreen(vm: MainViewModel, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
+    val s = LocalAppStrings.current
     val url by vm.intruderUrl.collectAsStateWithLifecycle()
     val method by vm.intruderMethod.collectAsStateWithLifecycle()
     val headers by vm.intruderHeaders.collectAsStateWithLifecycle()
@@ -99,15 +104,15 @@ fun IntruderToolScreen(vm: MainViewModel, onBack: () -> Unit) {
 
     Column(modifier = Modifier.fillMaxSize()) {
         ToolTopBar(
-            title = "Intruder (Wordlist Replay)",
-            subtitle = "Substitutes §markers§ with user-supplied payload list",
+            title = s.toolIntruderTitle,
+            subtitle = s.toolIntruderSub,
             onBack = onBack,
             trailing = {
                 if (results.isNotEmpty()) {
                     IconButton(onClick = {
                         ShareHelper.shareTextFile(context, "intruder_results.csv", vm.exportIntruderCsv(), "text/csv")
                     }) {
-                        Icon(Icons.Outlined.Share, contentDescription = "Export CSV", tint = CyberCyan)
+                        Icon(Icons.Outlined.Share, contentDescription = s.intruderExportCsv, tint = CyberCyan)
                     }
                 }
             }
@@ -122,7 +127,11 @@ fun IntruderToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ScopeBadge(eval.isInScope)
                     Text(
-                        text = if (eval.isInScope) "Target authorized in scope" else "Refuses to run until host is in Scope",
+                        text = if (eval.isInScope) {
+                            if (s.isRtl) "الهدف مصرّح به ضمن النطاق" else "Target authorized in scope"
+                        } else {
+                            if (s.isRtl) "لن يبدأ التشغيل حتى يُضاف النطاق" else "Refuses to run until host is in Scope"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = if (eval.isInScope) EmeraldOk else CoralRed
                     )
@@ -130,47 +139,53 @@ fun IntruderToolScreen(vm: MainViewModel, onBack: () -> Unit) {
             }
 
             item {
-                OutlinedTextField(
-                    value = url,
-                    onValueChange = { vm.updateIntruderTemplate(method, it, headers, body) },
-                    label = { Text("URL Template (use §marker§)") },
-                    textStyle = MonoCodeStyle,
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("intruder_url_input")
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     OutlinedTextField(
-                        value = method,
-                        onValueChange = { vm.updateIntruderTemplate(it.uppercase(), url, headers, body) },
-                        label = { Text("Method") },
+                        value = url,
+                        onValueChange = { vm.updateIntruderTemplate(method, it, headers, body) },
+                        label = { Text(s.intruderTemplateTitle) },
+                        textStyle = MonoCodeStyle,
                         singleLine = true,
-                        modifier = Modifier.weight(0.5f)
+                        modifier = Modifier.fillMaxWidth().testTag("intruder_url_input")
                     )
-                    OutlinedTextField(
-                        value = concurrencyStr,
-                        onValueChange = { concurrencyStr = it },
-                        label = { Text("Threads") },
-                        singleLine = true,
-                        modifier = Modifier.weight(0.5f)
-                    )
-                    OutlinedTextField(
-                        value = delayMsStr,
-                        onValueChange = { delayMsStr = it },
-                        label = { Text("Delay ms") },
-                        singleLine = true,
-                        modifier = Modifier.weight(0.6f)
-                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = method,
+                            onValueChange = { vm.updateIntruderTemplate(it.uppercase(), url, headers, body) },
+                            label = { Text(s.methodLabel) },
+                            singleLine = true,
+                            modifier = Modifier.weight(0.5f)
+                        )
+                        OutlinedTextField(
+                            value = concurrencyStr,
+                            onValueChange = { concurrencyStr = it },
+                            label = { Text(s.intruderConcurrency) },
+                            singleLine = true,
+                            modifier = Modifier.weight(0.5f)
+                        )
+                        OutlinedTextField(
+                            value = delayMsStr,
+                            onValueChange = { delayMsStr = it },
+                            label = { Text(s.intruderDelayMs) },
+                            singleLine = true,
+                            modifier = Modifier.weight(0.6f)
+                        )
+                    }
                 }
             }
 
             item {
-                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(s.intruderModeTitle, style = MaterialTheme.typography.labelLarge)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     IntruderMode.entries.forEach { m ->
                         FilterChip(
                             selected = mode == m,
                             onClick = { mode = m },
-                            label = { Text(m.title) }
+                            label = { Text(m.title, maxLines = 1) }
                         )
                     }
                 }
@@ -178,43 +193,50 @@ fun IntruderToolScreen(vm: MainViewModel, onBack: () -> Unit) {
             }
 
             item {
-                OutlinedTextField(
-                    value = body,
-                    onValueChange = { vm.updateIntruderTemplate(method, url, headers, it) },
-                    label = { Text("Body Template (optional, supports §marker§)") },
-                    textStyle = MonoCodeStyle,
-                    minLines = 2,
-                    maxLines = 5,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-
-            item {
-                OutlinedTextField(
-                    value = wordlist1,
-                    onValueChange = { wordlist1 = it },
-                    label = { Text("Payload Wordlist 1 (one per line)") },
-                    textStyle = MonoCodeStyle,
-                    minLines = 3,
-                    maxLines = 7,
-                    modifier = Modifier.fillMaxWidth().testTag("intruder_wordlist_input")
-                )
-                if (mode == IntruderMode.PARALLEL_LISTS || mode == IntruderMode.CARTESIAN) {
-                    Spacer(modifier = Modifier.height(6.dp))
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     OutlinedTextField(
-                        value = wordlist2,
-                        onValueChange = { wordlist2 = it },
-                        label = { Text("Payload Wordlist 2 (for 2nd §marker§)") },
+                        value = body,
+                        onValueChange = { vm.updateIntruderTemplate(method, url, headers, it) },
+                        label = { Text(s.bodyLabel) },
                         textStyle = MonoCodeStyle,
-                        minLines = 3,
-                        maxLines = 6,
+                        minLines = 2,
+                        maxLines = 5,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
 
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    OutlinedTextField(
+                        value = wordlist1,
+                        onValueChange = { wordlist1 = it },
+                        label = { Text(s.intruderPayloadsLabel) },
+                        textStyle = MonoCodeStyle,
+                        minLines = 3,
+                        maxLines = 7,
+                        modifier = Modifier.fillMaxWidth().testTag("intruder_wordlist_input")
+                    )
+                    if (mode == IntruderMode.PARALLEL_LISTS || mode == IntruderMode.CARTESIAN) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        OutlinedTextField(
+                            value = wordlist2,
+                            onValueChange = { wordlist2 = it },
+                            label = { Text(s.intruderPayloads2Label) },
+                            textStyle = MonoCodeStyle,
+                            minLines = 3,
+                            maxLines = 6,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Button(
                         onClick = {
                             if (isRunning) vm.stopIntruder()
@@ -235,14 +257,22 @@ fun IntruderToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                             containerColor = if (isRunning) CoralRed else BurpOrange,
                             contentColor = if (isRunning) Color(0xFF2B0000) else Color(0xFF1A0900)
                         ),
-                        modifier = Modifier.weight(1f).height(48.dp).testTag("intruder_start_stop_button")
+                        modifier = Modifier.height(48.dp).testTag("intruder_start_stop_button")
                     ) {
                         Icon(if (isRunning) Icons.Outlined.Stop else Icons.Outlined.PlayArrow, contentDescription = null)
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (isRunning) "Stop" else "Start Replay", fontWeight = FontWeight.Bold)
+                        Text(if (isRunning) s.intruderStopBtn else s.intruderStartBtn, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                     OutlinedButton(onClick = { vm.clearIntruder() }, modifier = Modifier.height(48.dp)) {
-                        Text("Clear")
+                        Text(s.clear, maxLines = 1)
+                    }
+                    if (results.isNotEmpty()) {
+                        OutlinedButton(
+                            onClick = { ShareHelper.shareTextFile(context, "intruder_results.csv", vm.exportIntruderCsv(), "text/csv") },
+                            modifier = Modifier.height(48.dp)
+                        ) {
+                            Text(s.intruderExportCsv, maxLines = 1)
+                        }
                     }
                 }
                 if (isRunning || progress > 0f) {
@@ -265,12 +295,16 @@ fun IntruderToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                 }
             }
 
-            if (results.isNotEmpty()) {
+            if (results.isEmpty()) {
+                item {
+                    Text(s.intruderNoResults, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } else {
                 item {
                     OutlinedTextField(
                         value = statusFilter,
                         onValueChange = { statusFilter = it },
-                        label = { Text("Filter results by status or payload ($total total)") },
+                        label = { Text("${s.statusFilterLabel} ($total)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -282,24 +316,26 @@ fun IntruderToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                         border = BorderStroke(1.dp, BorderSubtle),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
-                            modifier = Modifier.padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text("#${row.index}", fontFamily = MonoFontFamily, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            StatusBadge(row.statusCode)
-                            Text(
-                                text = row.payloadDisplay,
-                                fontFamily = MonoFontFamily,
-                                fontSize = 12.sp,
-                                color = CyberCyan,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            PillTag("${row.lengthBytes}B", BurpOrange)
-                            Text("${row.timeMs}ms", fontFamily = MonoFontFamily, fontSize = 10.sp)
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Row(
+                                modifier = Modifier.padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text("#${row.index}", fontFamily = MonoFontFamily, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                StatusBadge(row.statusCode)
+                                Text(
+                                    text = row.payloadDisplay,
+                                    fontFamily = MonoFontFamily,
+                                    fontSize = 12.sp,
+                                    color = CyberCyan,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                PillTag("${row.lengthBytes}B", BurpOrange)
+                                Text("${row.timeMs}ms", fontFamily = MonoFontFamily, fontSize = 10.sp)
+                            }
                         }
                     }
                 }

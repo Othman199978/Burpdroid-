@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
@@ -16,7 +18,7 @@ import androidx.room.RoomDatabase
         CookieEntryEntity::class,
         AuditLogEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class BurpDroidDatabase : RoomDatabase() {
@@ -30,6 +32,14 @@ abstract class BurpDroidDatabase : RoomDatabase() {
     abstract fun auditLogDao(): AuditLogDao
 
     companion object {
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE http_history ADD COLUMN resourceCategory TEXT NOT NULL DEFAULT 'OTHER'")
+                db.execSQL("ALTER TABLE http_history ADD COLUMN mimeType TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE http_history ADD COLUMN sourceApp TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         @Volatile
         private var instance: BurpDroidDatabase? = null
 
@@ -39,7 +49,10 @@ abstract class BurpDroidDatabase : RoomDatabase() {
                     context.applicationContext,
                     BurpDroidDatabase::class.java,
                     "burpdroid.db"
-                ).fallbackToDestructiveMigration(dropAllTables = true).build().also { instance = it }
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .build()
+                    .also { instance = it }
             }
         }
     }

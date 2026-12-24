@@ -19,14 +19,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.CompareArrows
+import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.automirrored.outlined.CompareArrows
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.Key
-import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -43,6 +43,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -52,9 +53,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -68,6 +71,8 @@ import com.example.ui.components.MethodBadge
 import com.example.ui.components.ScopeBadge
 import com.example.ui.components.ShareHelper
 import com.example.ui.components.StatusBadge
+import com.example.ui.components.SyntaxCodeEditor
+import com.example.ui.components.SyntaxLanguage
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.BorderSubtle
 import com.example.ui.theme.BurpOrange
@@ -85,6 +90,7 @@ fun RepeaterScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val activeIdx by vm.activeRepeaterIndex.collectAsStateWithLifecycle()
     val scopeRules by vm.scopeRuleModels.collectAsStateWithLifecycle()
     val sessions by vm.sessionPresets.collectAsStateWithLifecycle()
+    val syntaxLight by vm.syntaxLightTheme.collectAsStateWithLifecycle()
 
     val tab = tabs.getOrElse(activeIdx) { tabs.first() }
     val scopeEval = remember(tab.url, scopeRules) { ScopeEngine.evaluate(tab.url, scopeRules) }
@@ -97,7 +103,7 @@ fun RepeaterScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     var openApiInput by remember { mutableStateOf("") }
 
     Column(modifier = modifier.fillMaxSize()) {
-        // Tab strip
+        // Scrollable tab strip
         Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
@@ -119,41 +125,33 @@ fun RepeaterScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(start = 10.dp, end = if (tabs.size > 1) 2.dp else 10.dp, top = 6.dp, bottom = 6.dp)
+                            modifier = Modifier.padding(start = 10.dp, end = if (tabs.size > 1) 2.dp else 10.dp, top = 4.dp, bottom = 4.dp)
                         ) {
-                            Text(
-                                text = t.title,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (selected) BurpOrange else MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Text(
+                                    text = t.title,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (selected) BurpOrange else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                             if (tabs.size > 1) {
                                 IconButton(
                                     onClick = { vm.closeRepeaterTab(idx) },
                                     modifier = Modifier.testTag("repeater_close_tab_$idx")
                                 ) {
-                                    Icon(
-                                        Icons.Outlined.Close,
-                                        contentDescription = "Close tab",
-                                        modifier = Modifier.size(14.dp)
-                                    )
+                                    Icon(Icons.Outlined.Close, contentDescription = s.close, modifier = Modifier.size(14.dp))
                                 }
                             }
                         }
                     }
                 }
-                IconButton(
-                    onClick = { vm.addRepeaterTab() },
-                    modifier = Modifier.testTag("repeater_add_tab")
-                ) {
-                    Icon(Icons.Outlined.Add, contentDescription = "New Repeater tab", tint = BurpOrange)
+                IconButton(onClick = { vm.addRepeaterTab() }, modifier = Modifier.testTag("repeater_add_tab")) {
+                    Icon(Icons.Outlined.Add, contentDescription = s.newTab, tint = BurpOrange)
                 }
-                IconButton(
-                    onClick = { showImportDialog = true },
-                    modifier = Modifier.testTag("repeater_import_openapi")
-                ) {
-                    Icon(Icons.Outlined.FileUpload, contentDescription = "Import OpenAPI or Postman", tint = CyberCyan)
+                IconButton(onClick = { showImportDialog = true }, modifier = Modifier.testTag("repeater_import_openapi")) {
+                    Icon(Icons.Outlined.FileUpload, contentDescription = s.importOpenApi, tint = CyberCyan)
                 }
             }
         }
@@ -163,12 +161,14 @@ fun RepeaterScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             contentPadding = PaddingValues(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Scope status + Method + URL + Send
+            // Scrollable status & session row
             item {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
                 ) {
                     ScopeBadge(inScope = scopeEval.isInScope)
                     if (!scopeEval.isInScope) {
@@ -176,10 +176,9 @@ fun RepeaterScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                             onClick = { vm.navigateTo(MainNavDestination.SCOPE) },
                             modifier = Modifier.testTag("repeater_open_scope_btn")
                         ) {
-                            Text(s.addToScope, fontSize = 12.sp)
+                            Text(s.addToScope, fontSize = 12.sp, maxLines = 1)
                         }
                     }
-                    Spacer(modifier = Modifier.weight(1f))
                     Box {
                         OutlinedButton(
                             onClick = { sessionMenuOpen = true },
@@ -188,7 +187,7 @@ fun RepeaterScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                         ) {
                             Icon(Icons.Outlined.Key, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(s.sessionLabel)
+                            Text(s.sessionLabel, maxLines = 1)
                         }
                         DropdownMenu(expanded = sessionMenuOpen, onDismissRequest = { sessionMenuOpen = false }) {
                             sessions.forEach { preset ->
@@ -205,6 +204,7 @@ fun RepeaterScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                 }
             }
 
+            // Method + URL + Send
             item {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -221,9 +221,7 @@ fun RepeaterScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                                 .clickable { methodMenuOpen = true }
                                 .padding(horizontal = 12.dp)
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                MethodBadge(tab.method)
-                            }
+                            Box(contentAlignment = Alignment.Center) { MethodBadge(tab.method) }
                         }
                         DropdownMenu(expanded = methodMenuOpen, onDismissRequest = { methodMenuOpen = false }) {
                             listOf("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS").forEach { m ->
@@ -237,47 +235,47 @@ fun RepeaterScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                             }
                         }
                     }
-                    OutlinedTextField(
-                        value = tab.url,
-                        onValueChange = { u -> vm.updateActiveRepeaterTab { it.copy(url = u) } },
-                        label = { Text(s.targetUrl) },
-                        singleLine = true,
-                        textStyle = MonoCodeStyle,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("repeater_url_input")
-                    )
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        OutlinedTextField(
+                            value = tab.url,
+                            onValueChange = { u -> vm.updateActiveRepeaterTab { it.copy(url = u) } },
+                            label = { Text(s.targetUrl) },
+                            singleLine = true,
+                            textStyle = MonoCodeStyle,
+                            modifier = Modifier.weight(1f).testTag("repeater_url_input")
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 Button(
                     onClick = { vm.sendActiveRepeaterRequest() },
                     enabled = !tab.isSending,
                     colors = ButtonDefaults.buttonColors(containerColor = BurpOrange, contentColor = Color(0xFF1A0900)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("repeater_send_button")
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("repeater_send_button")
                 ) {
                     if (tab.isSending) {
                         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Color(0xFF1A0900))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(s.sending)
+                        Text(s.sending, maxLines = 1)
                     } else {
                         Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(s.sendRequest, fontWeight = FontWeight.Bold)
+                        Text(s.sendRequest, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
             }
 
-            // Request editor section switch
+            // Request section selector
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.horizontalScroll(rememberScrollState())
+                ) {
                     listOf(s.headersLabel, s.paramsLabel, s.bodyLabel).forEachIndexed { idx, label ->
                         FilterChip(
                             selected = editorSection == idx,
                             onClick = { editorSection = idx },
-                            label = { Text(label) }
+                            label = { Text(label, maxLines = 1) }
                         )
                     }
                 }
@@ -285,32 +283,29 @@ fun RepeaterScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
 
             item {
                 when (editorSection) {
-                    0 -> OutlinedTextField(
+                    0 -> SyntaxCodeEditor(
                         value = tab.headersText,
                         onValueChange = { h -> vm.updateActiveRepeaterTab { it.copy(headersText = h) } },
-                        label = { Text("Headers (Key: Value per line)") },
-                        textStyle = MonoCodeStyle,
-                        minLines = 4,
-                        maxLines = 10,
-                        modifier = Modifier.fillMaxWidth().testTag("repeater_headers_input")
+                        label = s.headersLabel,
+                        language = SyntaxLanguage.HTTP,
+                        lightTheme = syntaxLight,
+                        testTag = "repeater_headers_input"
                     )
                     1 -> QueryParamsEditor(
                         url = tab.url,
                         onUrlChange = { u -> vm.updateActiveRepeaterTab { it.copy(url = u) } }
                     )
-                    2 -> OutlinedTextField(
+                    2 -> SyntaxCodeEditor(
                         value = tab.bodyText,
                         onValueChange = { b -> vm.updateActiveRepeaterTab { it.copy(bodyText = b) } },
-                        label = { Text("Request Body") },
-                        textStyle = MonoCodeStyle,
-                        minLines = 4,
-                        maxLines = 12,
-                        modifier = Modifier.fillMaxWidth().testTag("repeater_body_input")
+                        label = s.bodyLabel,
+                        language = SyntaxLanguage.AUTO,
+                        lightTheme = syntaxLight,
+                        testTag = "repeater_body_input"
                     )
                 }
             }
 
-            // Scope Blocked or Error Banner
             if (tab.errorMessage != null) {
                 item {
                     Surface(
@@ -325,23 +320,21 @@ fun RepeaterScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(Icons.Outlined.Block, contentDescription = null, tint = CoralRed)
-                            Text(
-                                text = tab.errorMessage,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = CoralRed
-                            )
+                            Text(text = tab.errorMessage, style = MaterialTheme.typography.bodySmall, color = CoralRed)
                         }
                     }
                 }
             }
 
-            // Response Section
+            // Response Section with syntax highlighting
             if (tab.responseStatus != null) {
                 item {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
                     ) {
                         StatusBadge(tab.responseStatus)
                         Text(
@@ -350,20 +343,17 @@ fun RepeaterScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Spacer(modifier = Modifier.weight(1f))
-                        IconButton(onClick = { ShareHelper.copyToClipboard(context, "Response", tab.responseBodyText) }) {
-                            Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy response", modifier = Modifier.size(18.dp))
+                        IconButton(onClick = { ShareHelper.copyToClipboard(context, s.responseTitle, tab.responseBodyText) }) {
+                            Icon(Icons.Outlined.ContentCopy, contentDescription = s.copy, modifier = Modifier.size(18.dp))
                         }
                         IconButton(onClick = { vm.sendToComparer(tab.responseBodyText, toRight = true) }) {
-                            Icon(Icons.AutoMirrored.Outlined.CompareArrows, contentDescription = "Send to Comparer", modifier = Modifier.size(18.dp))
+                            Icon(Icons.AutoMirrored.Outlined.CompareArrows, contentDescription = s.diffRight, modifier = Modifier.size(18.dp))
                         }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         BodyViewMode.entries.forEach { mode ->
                             FilterChip(
                                 selected = respViewMode == mode,
                                 onClick = { respViewMode = mode },
-                                label = { Text(mode.label) }
+                                label = { Text(mode.label, maxLines = 1) }
                             )
                         }
                     }
@@ -380,7 +370,23 @@ fun RepeaterScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                             BodyViewMode.HEX -> HttpFormatters.toHexDump(tab.responseBodyText)
                         }
                     }
-                    CodePanel(text = display)
+                    CodePanel(
+                        text = display,
+                        language = if (respViewMode == BodyViewMode.HEX) SyntaxLanguage.PLAIN else SyntaxLanguage.HTTP,
+                        showToolbar = true,
+                        showLineNumbers = true,
+                        defaultLightTheme = syntaxLight,
+                        copyLabel = s.responseTitle
+                    )
+                }
+            } else {
+                item {
+                    Text(
+                        text = s.responseWaiting,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
                 }
             }
         }
@@ -389,30 +395,30 @@ fun RepeaterScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     if (showImportDialog) {
         AlertDialog(
             onDismissRequest = { showImportDialog = false },
-            title = { Text("Import OpenAPI / Postman JSON") },
+            title = { Text(s.importOpenApi) },
             text = {
-                OutlinedTextField(
-                    value = openApiInput,
-                    onValueChange = { openApiInput = it },
-                    placeholder = { Text("Paste OpenAPI 3.x / Swagger 2.x or Postman v2.1 JSON…") },
-                    textStyle = MonoCodeStyle,
-                    minLines = 6,
-                    maxLines = 12,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    OutlinedTextField(
+                        value = openApiInput,
+                        onValueChange = { openApiInput = it },
+                        placeholder = { Text(s.openApiHint) },
+                        textStyle = MonoCodeStyle,
+                        minLines = 6,
+                        maxLines = 12,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             },
             confirmButton = {
                 Button(onClick = {
                     val count = vm.importOpenApiSpec(openApiInput)
-                    if (count == 0) vm.showToast("No endpoints found in JSON")
+                    if (count == 0) vm.showToast(s.emptyLabel)
                     openApiInput = ""
                     showImportDialog = false
-                }) {
-                    Text("Import")
-                }
+                }) { Text(s.importAction) }
             },
             dismissButton = {
-                TextButton(onClick = { showImportDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { showImportDialog = false }) { Text(s.cancel) }
             }
         )
     }
@@ -420,10 +426,11 @@ fun RepeaterScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
 
 @Composable
 private fun QueryParamsEditor(url: String, onUrlChange: (String) -> Unit) {
+    val s = LocalAppStrings.current
     val base = url.substringBefore('?')
     val query = url.substringAfter('?', "")
     val pairs = remember(query) {
-        if (query.isBlank()) listOf("" to "")
+        if (query.isBlank()) emptyList()
         else query.split("&").map {
             val k = it.substringBefore('=')
             val v = if (it.contains('=')) it.substringAfter('=') else ""
@@ -440,36 +447,41 @@ private fun QueryParamsEditor(url: String, onUrlChange: (String) -> Unit) {
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Query Parameters", style = MaterialTheme.typography.titleSmall, color = CyberCyan)
+            Text(s.queryParamsTitle, style = MaterialTheme.typography.titleSmall, color = CyberCyan)
+            if (pairs.isEmpty()) {
+                Text(s.noQueryParams, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             pairs.filter { it.first.isNotBlank() }.forEachIndexed { idx, (k, v) ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(k, fontFamily = MonoFontFamily, fontSize = 12.sp, color = BurpOrange, modifier = Modifier.weight(1f))
-                    Text("=", fontFamily = MonoFontFamily, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(v, fontFamily = MonoFontFamily, fontSize = 12.sp, modifier = Modifier.weight(1.2f))
-                    IconButton(onClick = {
-                        val updated = pairs.filterIndexed { i, _ -> i != idx }.filter { it.first.isNotBlank() }
-                        val q = updated.joinToString("&") { "${it.first}=${it.second}" }
-                        onUrlChange(if (q.isBlank()) base else "$base?$q")
-                    }) {
-                        Icon(Icons.Outlined.Close, contentDescription = "Remove param", modifier = Modifier.size(16.dp))
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(k, fontFamily = MonoFontFamily, fontSize = 12.sp, color = BurpOrange, modifier = Modifier.weight(1f))
+                        Text("=", fontFamily = MonoFontFamily, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(v, fontFamily = MonoFontFamily, fontSize = 12.sp, modifier = Modifier.weight(1.2f))
+                        IconButton(onClick = {
+                            val updated = pairs.filterIndexed { i, _ -> i != idx }.filter { it.first.isNotBlank() }
+                            val q = updated.joinToString("&") { "${it.first}=${it.second}" }
+                            onUrlChange(if (q.isBlank()) base else "$base?$q")
+                        }) {
+                            Icon(Icons.Outlined.Close, contentDescription = s.delete, modifier = Modifier.size(16.dp))
+                        }
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(value = newKey, onValueChange = { newKey = it }, label = { Text("key") }, singleLine = true, modifier = Modifier.weight(1f))
-                OutlinedTextField(value = newVal, onValueChange = { newVal = it }, label = { Text("value") }, singleLine = true, modifier = Modifier.weight(1f))
-                OutlinedButton(onClick = {
-                    if (newKey.isNotBlank()) {
-                        val updated = pairs.filter { it.first.isNotBlank() } + (newKey.trim() to newVal.trim())
-                        onUrlChange("$base?${updated.joinToString("&") { "${it.first}=${it.second}" }}")
-                        newKey = ""; newVal = ""
-                    }
-                }) {
-                    Text("Add")
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(value = newKey, onValueChange = { newKey = it }, label = { Text("key") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = newVal, onValueChange = { newVal = it }, label = { Text("value") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedButton(onClick = {
+                        if (newKey.isNotBlank()) {
+                            val updated = pairs.filter { it.first.isNotBlank() } + (newKey.trim() to newVal.trim())
+                            onUrlChange("$base?${updated.joinToString("&") { "${it.first}=${it.second}" }}")
+                            newKey = ""; newVal = ""
+                        }
+                    }) { Text(s.add, maxLines = 1) }
                 }
             }
         }

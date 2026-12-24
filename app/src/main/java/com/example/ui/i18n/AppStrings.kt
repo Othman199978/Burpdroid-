@@ -2,507 +2,1030 @@ package com.example.ui.i18n
 
 import androidx.compose.runtime.staticCompositionLocalOf
 
-data class AppStrings(
-    val isRtl: Boolean,
-    val languageCode: String,
+interface AppStrings {
+    val isRtl: Boolean
+    val languageCode: String
     // Navigation
-    val navDashboard: String,
-    val navTraffic: String,
-    val navRepeater: String,
-    val navTools: String,
-    val navScope: String,
+    val navDashboard: String
+    val navTraffic: String
+    val navRepeater: String
+    val navTools: String
+    val navScope: String
     // Common
-    val back: String,
-    val close: String,
-    val save: String,
-    val cancel: String,
-    val clear: String,
-    val delete: String,
-    val add: String,
-    val start: String,
-    val stop: String,
-    val retry: String,
-    val copy: String,
-    val share: String,
-    val export: String,
-    val settings: String,
-    val active: String,
-    val standby: String,
-    val switchAction: String,
-    val create: String,
-    val languageLabel: String,
-    val languageSubtitle: String,
-    val english: String,
-    val arabic: String,
+    val back: String
+    val close: String
+    val save: String
+    val cancel: String
+    val clear: String
+    val delete: String
+    val add: String
+    val start: String
+    val stop: String
+    val retry: String
+    val copy: String
+    val share: String
+    val export: String
+    val importAction: String
+    val settings: String
+    val active: String
+    val standby: String
+    val switchAction: String
+    val create: String
+    val search: String
+    val all: String
+    val apply: String
+    val reset: String
+    val refresh: String
+    val open: String
+    val enabled: String
+    val disabled: String
+    val emptyLabel: String
+    val inScopeBadge: String
+    val outOfScopeBadge: String
+    val wrapLines: String
+    val toggleSyntaxTheme: String
+    val lineNumbers: String
+    val languageLabel: String
+    val languageSubtitle: String
+    val english: String
+    val arabic: String
+    // Global Intercept & Emergency Restore
+    val globalInterceptOn: String
+    val globalInterceptOff: String
+    val emergencyRestore: String
+    val emergencyRestoreShort: String
+    val emergencyRestoreConfirmTitle: String
+    val emergencyRestoreConfirmBody: String
+    val restoringNetwork: String
     // Dashboard
-    val proxyActive: String,
-    val proxyStandby: String,
-    val scopeRulesSuffix: String,
-    val historyLabel: String,
-    val interceptedLabel: String,
-    val findingsLabel: String,
-    val inScopeHits: String,
-    val localRootCa: String,
-    val exportPem: String,
-    val quickLaunch: String,
-    val scopeEmptyTitle: String,
-    val scopeEmptySubtitle: String,
-    val recentAuditTitle: String,
-    val noAuditEvents: String,
+    val proxyActive: String
+    val proxyStandby: String
+    val scopeRulesSuffix: String
+    val historyLabel: String
+    val interceptedLabel: String
+    val findingsLabel: String
+    val inScopeHits: String
+    val localRootCa: String
+    val exportPem: String
+    val regenerateCa: String
+    val quickLaunch: String
+    val scopeEmptyTitle: String
+    val scopeEmptySubtitle: String
+    val recentAuditTitle: String
+    val noAuditEvents: String
+    val connectionsSuffix: String
+    val pausedSuffix: String
+    val appRedirectBadge: String
     // Traffic
-    val tabHistory: String,
-    val tabIntercept: String,
-    val tabSiteMap: String,
-    val tabWs: String,
-    val searchPlaceholder: String,
-    val inScopeChip: String,
-    val noHistoryTitle: String,
-    val noHistorySubtitle: String,
-    val interceptOnTitle: String,
-    val interceptOffTitle: String,
-    val interceptDesc: String,
-    val forward: String,
-    val drop: String,
-    val forwardAll: String,
-    val dropAll: String,
+    val tabHistory: String
+    val tabIntercept: String
+    val tabSiteMap: String
+    val tabWs: String
+    val searchPlaceholder: String
+    val inScopeChip: String
+    val hideStaticChip: String
+    val showAllChip: String
+    val statusFilterLabel: String
+    val categoryFilterLabel: String
+    val mimeFilterPlaceholder: String
+    val noHistoryTitle: String
+    val noHistorySubtitle: String
+    val historyCountShown: String
+    val requestTab: String
+    val responseTab: String
+    val sendToRepeater: String
+    val sendToIntruder: String
+    val diffLeft: String
+    val diffRight: String
+    val sourceAppLabel: String
+    val interceptOnTitle: String
+    val interceptOffTitle: String
+    val interceptDesc: String
+    val interceptRequests: String
+    val interceptResponses: String
+    val forward: String
+    val drop: String
+    val forwardAll: String
+    val dropAll: String
+    val methodLabel: String
+    val pathLabel: String
+    val queryLabel: String
+    val urlFilterRegex: String
+    val methodFilterHint: String
+    val contentTypeFilter: String
+    val queueEmptyTitle: String
+    val queueEmptySubtitle: String
+    val siteMapEmptyTitle: String
+    val siteMapEmptySubtitle: String
+    val wsEmptyTitle: String
+    val wsEmptySubtitle: String
     // Repeater
-    val targetUrl: String,
-    val sendRequest: String,
-    val sending: String,
-    val addToScope: String,
-    val sessionLabel: String,
-    val headersLabel: String,
-    val paramsLabel: String,
-    val bodyLabel: String,
+    val targetUrl: String
+    val sendRequest: String
+    val sending: String
+    val addToScope: String
+    val sessionLabel: String
+    val headersLabel: String
+    val paramsLabel: String
+    val bodyLabel: String
+    val importOpenApi: String
+    val newTab: String
+    val queryParamsTitle: String
+    val noQueryParams: String
+    val addParam: String
+    val responseWaiting: String
+    val responseTitle: String
+    val syntaxHighlightLabel: String
+    val openApiHint: String
     // Scope & Settings
-    val targetScopeTitle: String,
-    val targetScopeSubtitle: String,
-    val addScopePattern: String,
-    val include: String,
-    val exclude: String,
-    val addRule: String,
-    val scopeTester: String,
-    val urlToEvaluate: String,
-    val configuredRules: String,
-    val blockedAuditLog: String,
-    val settingsTitle: String,
-    val localProxyServer: String,
-    val bindHost: String,
-    val port: String,
-    val connectMs: String,
-    val readMs: String,
-    val keepAlive: String,
-    val autoPassiveAnalysis: String,
-    val upstreamProxy: String,
-    val saveProxySettings: String,
-    val projectManager: String,
-    val newProjectName: String,
+    val targetScopeTitle: String
+    val targetScopeSubtitle: String
+    val addScopePattern: String
+    val quickPresets: String
+    val noteOptional: String
+    val include: String
+    val exclude: String
+    val addRule: String
+    val scopeTester: String
+    val urlToEvaluate: String
+    val configuredRules: String
+    val noScopeRules: String
+    val blockedAuditLog: String
+    val settingsTitle: String
+    val localProxyServer: String
+    val bindHost: String
+    val port: String
+    val connectMs: String
+    val readMs: String
+    val keepAlive: String
+    val autoPassiveAnalysis: String
+    val upstreamProxy: String
+    val upstreamHost: String
+    val upstreamPort: String
+    val upstreamNone: String
+    val saveProxySettings: String
+    val projectManager: String
+    val newProjectName: String
+    val activeBadge: String
+    val syntaxThemeTitle: String
+    val syntaxThemeSubtitle: String
+    val syntaxDark: String
+    val syntaxLight: String
     // Tools Hub
-    val toolsTitle: String,
-    val toolsSubtitle: String,
-    val toolsGroupActive: String,
-    val toolsGroupAnalysis: String,
-    val toolsGroupWorkspace: String,
-    val toolBrowserTitle: String,
-    val toolBrowserSub: String,
-    val toolQuettaTitle: String,
-    val toolQuettaSub: String,
-    val toolRootTitle: String,
-    val toolRootSub: String,
-    val toolIntruderTitle: String,
-    val toolIntruderSub: String,
-    val toolMatchReplaceTitle: String,
-    val toolMatchReplaceSub: String,
-    val toolCookiesTitle: String,
-    val toolCookiesSub: String,
-    val toolFindingsTitle: String,
-    val toolFindingsSub: String,
-    val toolDecoderTitle: String,
-    val toolDecoderSub: String,
-    val toolJwtTitle: String,
-    val toolJwtSub: String,
-    val toolComparerTitle: String,
-    val toolComparerSub: String,
-    val toolSequencerTitle: String,
-    val toolSequencerSub: String,
-    val toolSessionsTitle: String,
-    val toolSessionsSub: String,
-    val toolReportsTitle: String,
-    val toolReportsSub: String,
-    val toolExportTitle: String,
-    val toolExportSub: String,
-    val toolPluginsTitle: String,
-    val toolPluginsSub: String,
+    val toolsTitle: String
+    val toolsSubtitle: String
+    val toolsGroupActive: String
+    val toolsGroupAnalysis: String
+    val toolsGroupWorkspace: String
+    val toolBrowserTitle: String
+    val toolBrowserSub: String
+    val toolAppInterceptTitle: String
+    val toolAppInterceptSub: String
+    val toolQuettaTitle: String
+    val toolQuettaSub: String
+    val toolRootTitle: String
+    val toolRootSub: String
+    val toolIntruderTitle: String
+    val toolIntruderSub: String
+    val toolMatchReplaceTitle: String
+    val toolMatchReplaceSub: String
+    val toolCookiesTitle: String
+    val toolCookiesSub: String
+    val toolFindingsTitle: String
+    val toolFindingsSub: String
+    val toolDecoderTitle: String
+    val toolDecoderSub: String
+    val toolJwtTitle: String
+    val toolJwtSub: String
+    val toolComparerTitle: String
+    val toolComparerSub: String
+    val toolSequencerTitle: String
+    val toolSequencerSub: String
+    val toolSessionsTitle: String
+    val toolSessionsSub: String
+    val toolReportsTitle: String
+    val toolReportsSub: String
+    val toolExportTitle: String
+    val toolExportSub: String
+    val toolPluginsTitle: String
+    val toolPluginsSub: String
     // Browser
-    val browserTitle: String,
-    val browserProxyOn: String,
-    val browserProxyOff: String,
-    val browserStartProxy: String,
-    val browserSslTitle: String,
-    val browserSslWarning: String,
-    val browserSslCancel: String,
-    val browserSslProceedOnce: String,
-    val browserErrorTitle: String,
-    val browserDownloadStarted: String,
-    val browserCaptured: String,
+    val browserTitle: String
+    val browserProxyOn: String
+    val browserProxyOff: String
+    val browserStartProxy: String
+    val browserModeRendered: String
+    val browserModeRaw: String
+    val browserRawSourceTitle: String
+    val browserRawFromProxy: String
+    val browserRawFromDom: String
+    val browserRawEmpty: String
+    val browserSslTitle: String
+    val browserSslWarning: String
+    val browserSslCancel: String
+    val browserSslProceedOnce: String
+    val browserErrorTitle: String
+    val browserDownloadStarted: String
+    val browserCaptured: String
+    val browserHome: String
+    val browserReload: String
+    val browserGo: String
+    // Per-App Interception
+    val appInterceptTitle: String
+    val appInterceptSubtitle: String
+    val appInterceptBrowsersOnly: String
+    val appInterceptApplyBtn: String
+    val appInterceptClearAll: String
+    val appInterceptSelectedCount: String
+    val appInterceptActiveCount: String
+    val appInterceptSearchHint: String
+    val appInterceptNoApps: String
+    val appInterceptRootNote: String
+    val appInterceptNonRootNote: String
+    val appInterceptUninstallNote: String
+    val appInterceptBrowserTag: String
     // Quetta Extension
-    val quettaTitle: String,
-    val quettaSubtitle: String,
-    val quettaGenerateCrx: String,
-    val quettaExportCrx: String,
-    val quettaExportZip: String,
-    val quettaCompatTitle: String,
-    val quettaInstallTitle: String,
-    val quettaBridgeTitle: String,
-    val quettaIngestCount: String,
+    val quettaTitle: String
+    val quettaSubtitle: String
+    val quettaGenerateCrx: String
+    val quettaExportCrx: String
+    val quettaExportZip: String
+    val quettaCompatTitle: String
+    val quettaInstallTitle: String
+    val quettaBridgeTitle: String
+    val quettaIngestCount: String
+    val quettaStatusRunning: String
+    val quettaStatusStopped: String
+    val quettaInstallSteps: String
     // Magisk Root
-    val rootTitle: String,
-    val rootSubtitle: String,
-    val rootDetectBtn: String,
-    val rootRequestBtn: String,
-    val rootStatusLabel: String,
-    val rootSystemProxyTitle: String,
-    val rootApplyProxy: String,
-    val rootClearProxy: String,
-    val rootPerAppTitle: String,
-    val rootClearIptables: String,
-    val rootCaTitle: String,
-    val rootInstallTempCa: String,
-    val rootRemoveTempCa: String,
-    val rootExportMagiskModule: String,
-    val rootCleanupAll: String,
-    val rootLogTitle: String,
-    val rootNotRootedMsg: String,
+    val rootTitle: String
+    val rootSubtitle: String
+    val rootDetectBtn: String
+    val rootRequestBtn: String
+    val rootStatusLabel: String
+    val rootSystemProxyTitle: String
+    val rootApplyProxy: String
+    val rootClearProxy: String
+    val rootPerAppTitle: String
+    val rootClearIptables: String
+    val rootCaTitle: String
+    val rootInstallTempCa: String
+    val rootRemoveTempCa: String
+    val rootExportMagiskModule: String
+    val rootCleanupAll: String
+    val rootLogTitle: String
+    val rootNoLogs: String
+    val rootNotRootedMsg: String
     val rootDeniedMsg: String
-) {
-    companion object {
-        val EN = AppStrings(
-            isRtl = false,
-            languageCode = "en",
-            navDashboard = "Dashboard",
-            navTraffic = "Traffic",
-            navRepeater = "Repeater",
-            navTools = "Tools",
-            navScope = "Scope",
-            back = "Back",
-            close = "Close",
-            save = "Save",
-            cancel = "Cancel",
-            clear = "Clear",
-            delete = "Delete",
-            add = "Add",
-            start = "Start",
-            stop = "Stop",
-            retry = "Retry",
-            copy = "Copy",
-            share = "Share",
-            export = "Export",
-            settings = "Settings",
-            active = "ACTIVE",
-            standby = "STANDBY",
-            switchAction = "Switch",
-            create = "Create",
-            languageLabel = "Language / اللغة",
-            languageSubtitle = "Switch between English (LTR) and Arabic (RTL). Saved permanently.",
-            english = "English",
-            arabic = "العربية",
-            proxyActive = "PROXY ACTIVE",
-            proxyStandby = "PROXY STANDBY",
-            scopeRulesSuffix = "scope rules",
-            historyLabel = "History",
-            interceptedLabel = "Intercepted",
-            findingsLabel = "Findings",
-            inScopeHits = "In-Scope Hits",
-            localRootCa = "Local Root CA (TLS Intercept)",
-            exportPem = "Export PEM",
-            quickLaunch = "Quick Launch",
-            scopeEmptyTitle = "Target Scope is Empty (Default-Deny)",
-            scopeEmptySubtitle = "Add your authorized test domain in Scope before using Repeater or Intruder.",
-            recentAuditTitle = "Recent Activity & Scope Audit",
-            noAuditEvents = "No audit events yet. Start the proxy or test a scoped request.",
-            tabHistory = "History",
-            tabIntercept = "Intercept",
-            tabSiteMap = "Site Map",
-            tabWs = "WS",
-            searchPlaceholder = "Search URL, status, body…",
-            inScopeChip = "In Scope",
-            noHistoryTitle = "No HTTP History",
-            noHistorySubtitle = "Start the proxy and browse through 127.0.0.1:8080, or send a scoped request from Repeater.",
-            interceptOnTitle = "Intercept ON — Pausing Traffic",
-            interceptOffTitle = "Intercept OFF — Passing Through",
-            interceptDesc = "Edit headers/body before forwarding or dropping in-flight messages.",
-            forward = "Forward",
-            drop = "Drop",
-            forwardAll = "Forward All",
-            dropAll = "Drop All",
-            targetUrl = "Target URL",
-            sendRequest = "Send Request",
-            sending = "Sending…",
-            addToScope = "Add to Scope",
-            sessionLabel = "Session",
-            headersLabel = "Headers",
-            paramsLabel = "Params",
-            bodyLabel = "Body",
-            targetScopeTitle = "Target Scope",
-            targetScopeSubtitle = "Strict default-deny gate for all active replay tools.",
-            addScopePattern = "Add Scope Pattern",
-            include = "Include",
-            exclude = "Exclude",
-            addRule = "Add Rule",
-            scopeTester = "Scope Tester",
-            urlToEvaluate = "URL to evaluate",
-            configuredRules = "Configured Rules",
-            blockedAuditLog = "Blocked / Audit Log",
-            settingsTitle = "Settings & Projects",
-            localProxyServer = "Local Proxy Server",
-            bindHost = "Bind Host",
-            port = "Port",
-            connectMs = "Connect ms",
-            readMs = "Read ms",
-            keepAlive = "HTTP Keep-Alive",
-            autoPassiveAnalysis = "Auto Passive Analysis",
-            upstreamProxy = "Upstream Proxy (Optional)",
-            saveProxySettings = "Save Proxy Settings",
-            projectManager = "Project Manager (Namespaces)",
-            newProjectName = "New project name",
-            toolsTitle = "QA & Analysis Tools",
-            toolsSubtitle = "Offline inspectors and scope-enforced replay utilities.",
-            toolsGroupActive = "Proxy, Browser & Root",
-            toolsGroupAnalysis = "Analysis & Codecs",
-            toolsGroupWorkspace = "Workspace & Automation",
-            toolBrowserTitle = "Proxied Browser",
-            toolBrowserSub = "Full WebView routed via proxy",
-            toolQuettaTitle = "Quetta Extension",
-            toolQuettaSub = "Generate signed burpdroid.crx",
-            toolRootTitle = "Magisk Root",
-            toolRootSub = "System proxy, iptables & CA",
-            toolIntruderTitle = "Intruder",
-            toolIntruderSub = "Wordlist replay (§markers§)",
-            toolMatchReplaceTitle = "Match & Replace",
-            toolMatchReplaceSub = "Ordered header/body rules",
-            toolCookiesTitle = "Cookie Editor",
-            toolCookiesSub = "Per-domain flags & values",
-            toolFindingsTitle = "Passive Findings",
-            toolFindingsSub = "Headers, cookies, CORS, errors",
-            toolDecoderTitle = "Decoder",
-            toolDecoderSub = "URL, B64, Hex, HTML, Unicode",
-            toolJwtTitle = "JWT Inspector",
-            toolJwtSub = "Claims, expiry & alg audit",
-            toolComparerTitle = "Comparer",
-            toolComparerSub = "Line & char diff tool",
-            toolSequencerTitle = "Sequencer",
-            toolSequencerSub = "Token entropy & frequency",
-            toolSessionsTitle = "Session Manager",
-            toolSessionsSub = "Saved header/cookie presets",
-            toolReportsTitle = "Report Generator",
-            toolReportsSub = "Export Markdown report",
-            toolExportTitle = "Export / Import",
-            toolExportSub = "Project & rules JSON",
-            toolPluginsTitle = "Plugins",
-            toolPluginsSub = "In-process request hooks",
-            browserTitle = "BurpDroid Browser",
-            browserProxyOn = "Proxy ON",
-            browserProxyOff = "Proxy OFF",
-            browserStartProxy = "Start Proxy",
-            browserSslTitle = "TLS Certificate Untrusted",
-            browserSslWarning = "SSL validation is NEVER bypassed silently. Install the BurpDroid Root CA for clean HTTPS inspection, or proceed once only if this is your authorized local test host.",
-            browserSslCancel = "Cancel (Safe)",
-            browserSslProceedOnce = "Proceed Once",
-            browserErrorTitle = "Page Load Error",
-            browserDownloadStarted = "Download started",
-            browserCaptured = "captured",
-            quettaTitle = "Quetta Extension (burpdroid.crx)",
-            quettaSubtitle = "Signed Chromium MV3 extension with live proxy & loopback ingest",
-            quettaGenerateCrx = "Generate burpdroid.crx",
-            quettaExportCrx = "Share / Save .crx",
-            quettaExportZip = "Share / Save .zip",
-            quettaCompatTitle = "Quetta API Compatibility",
-            quettaInstallTitle = "Installation in Quetta Browser",
-            quettaBridgeTitle = "Live Loopback Companion Bridge",
-            quettaIngestCount = "Extension captures",
-            rootTitle = "Magisk Root Features",
-            rootSubtitle = "System proxy, per-app iptables redirect & CA certificate tools",
-            rootDetectBtn = "Re-check Root",
-            rootRequestBtn = "Request Root (Magisk)",
-            rootStatusLabel = "Root Status",
-            rootSystemProxyTitle = "System Global HTTP Proxy",
-            rootApplyProxy = "Apply Global Proxy",
-            rootClearProxy = "Clear Global Proxy",
-            rootPerAppTitle = "Per-App TCP Redirection (iptables)",
-            rootClearIptables = "Clear All Rules",
-            rootCaTitle = "System CA Certificate (Authorized Labs)",
-            rootInstallTempCa = "Mount Temp CA",
-            rootRemoveTempCa = "Unmount Temp CA",
-            rootExportMagiskModule = "Export Magisk CA Module (.zip)",
-            rootCleanupAll = "Restore All System Changes",
-            rootLogTitle = "Root Command Log",
-            rootNotRootedMsg = "No su/Magisk binary detected. All non-root features (proxy, browser, Repeater, Quetta extension, analyzers) remain fully functional.",
-            rootDeniedMsg = "Root permission was denied by Magisk. Grant permission in Magisk Manager to unlock system proxy, iptables redirection, and CA mount."
-        )
+    val rootBinaryLabel: String
+    val rootMountedLabel: String
+    val rootNotMountedLabel: String
+    val rootCurrentProxyLabel: String
+    val rootNoneLabel: String
+    // Offline Analyzers & Intruder & QA Tools
+    val decoderInputLabel: String
+    val decoderOutputLabel: String
+    val decoderChainLabel: String
+    val jwtInputLabel: String
+    val jwtHeaderLabel: String
+    val jwtPayloadLabel: String
+    val jwtWarningsLabel: String
+    val jwtInvalidMsg: String
+    val comparerLeftLabel: String
+    val comparerRightLabel: String
+    val comparerRunDiff: String
+    val comparerNoDiff: String
+    val sequencerInputLabel: String
+    val sequencerAnalyzeBtn: String
+    val sequencerHint: String
+    val intruderTemplateTitle: String
+    val intruderModeTitle: String
+    val intruderPayloadsLabel: String
+    val intruderPayloads2Label: String
+    val intruderConcurrency: String
+    val intruderDelayMs: String
+    val intruderStartBtn: String
+    val intruderStopBtn: String
+    val intruderExportCsv: String
+    val intruderNoResults: String
+    val findingsScanAll: String
+    val findingsEmptyTitle: String
+    val findingsEmptySubtitle: String
+    val matchReplaceTitle: String
+    val matchReplaceName: String
+    val matchReplacePattern: String
+    val matchReplaceReplacement: String
+    val matchReplaceRegex: String
+    val matchReplacePreview: String
+    val matchReplaceEmpty: String
+    val cookieDomainLabel: String
+    val cookieNameLabel: String
+    val cookieValueLabel: String
+    val cookieEmpty: String
+    val sessionNameLabel: String
+    val sessionDescLabel: String
+    val sessionApplyActive: String
+    val sessionEmpty: String
+    val reportGenerateBtn: String
+    val reportIncludeHistory: String
+    val reportEmpty: String
+    val exportProjectBtn: String
+    val exportRulesBtn: String
+    val importJsonLabel: String
+    val importProjectBtn: String
+    val importRulesBtn: String
+    val pluginsNotice: String
+    val pluginsLogsTitle: String
+    val pluginsNoLogs: String
+    // Toasts / status feedback
+    val toastProxySaved: String
+    val toastHistoryCleared: String
+    val toastCopiedToRepeater: String
+    val toastScopeRuleAdded: String
+    val toastRuleSaved: String
+    val toastCookieSaved: String
+    val toastSessionSaved: String
+    val toastCaRegenerated: String
+    val toastProjectSwitched: String
+    val toastNetworkRestored: String
+    val toastNetworkRestoreFailed: String
+    val toastInterceptEnabled: String
+    val toastInterceptDisabled: String
 
-        val AR = AppStrings(
-            isRtl = true,
-            languageCode = "ar",
-            navDashboard = "الرئيسية",
-            navTraffic = "الحركة",
-            navRepeater = "المُكرِّر",
-            navTools = "الأدوات",
-            navScope = "النطاق",
-            back = "رجوع",
-            close = "إغلاق",
-            save = "حفظ",
-            cancel = "إلغاء",
-            clear = "مسح",
-            delete = "حذف",
-            add = "إضافة",
-            start = "تشغيل",
-            stop = "إيقاف",
-            retry = "إعادة المحاولة",
-            copy = "نسخ",
-            share = "مشاركة",
-            export = "تصدير",
-            settings = "الإعدادات",
-            active = "نشط",
-            standby = "متوقف",
-            switchAction = "تبديل",
-            create = "إنشاء",
-            languageLabel = "اللغة / Language",
-            languageSubtitle = "التبديل بين العربية (من اليمين لليسار) والإنجليزية. يُحفظ تلقائياً.",
-            english = "English",
-            arabic = "العربية",
-            proxyActive = "الوكيل نشط",
-            proxyStandby = "الوكيل متوقف",
-            scopeRulesSuffix = "قواعد نطاق",
-            historyLabel = "السجل",
-            interceptedLabel = "مُعترَض",
-            findingsLabel = "النتائج",
-            inScopeHits = "ضمن النطاق",
-            localRootCa = "شهادة الجذر المحلية (TLS)",
-            exportPem = "تصدير PEM",
-            quickLaunch = "وصول سريع",
-            scopeEmptyTitle = "نطاق الهدف فارغ (حظر افتراضي)",
-            scopeEmptySubtitle = "أضف نطاق الاختبار المصرّح به في تبويب النطاق قبل استخدام المُكرِّر أو Intruder.",
-            recentAuditTitle = "النشاط الأخير وسجل التدقيق",
-            noAuditEvents = "لا توجد أحداث تدقيق بعد. شغّل الوكيل أو اختبر طلباً ضمن النطاق.",
-            tabHistory = "السجل",
-            tabIntercept = "الاعتراض",
-            tabSiteMap = "خريطة الموقع",
-            tabWs = "WS",
-            searchPlaceholder = "بحث في الرابط أو الحالة أو المحتوى…",
-            inScopeChip = "ضمن النطاق",
-            noHistoryTitle = "لا يوجد سجل HTTP",
-            noHistorySubtitle = "شغّل الوكيل وتصفح عبر 127.0.0.1:8080 أو أرسل طلباً من المُكرِّر.",
-            interceptOnTitle = "الاعتراض مُفعَّل — إيقاف مؤقت للحركة",
-            interceptOffTitle = "الاعتراض متوقف — تمرير مباشر",
-            interceptDesc = "عدّل الترويسات أو المحتوى قبل التمرير أو الإسقاط.",
-            forward = "تمرير",
-            drop = "إسقاط",
-            forwardAll = "تمرير الكل",
-            dropAll = "إسقاط الكل",
-            targetUrl = "الرابط الهدف",
-            sendRequest = "إرسال الطلب",
-            sending = "جارٍ الإرسال…",
-            addToScope = "إضافة للنطاق",
-            sessionLabel = "جلسة",
-            headersLabel = "الترويسات",
-            paramsLabel = "المعاملات",
-            bodyLabel = "المحتوى",
-            targetScopeTitle = "نطاق الهدف",
-            targetScopeSubtitle = "بوابة حماية إلزامية تمنع إرسال أي طلب خارج النطاق المصرّح به.",
-            addScopePattern = "إضافة قاعدة نطاق",
-            include = "تضمين",
-            exclude = "استبعاد",
-            addRule = "إضافة قاعدة",
-            scopeTester = "مُختبر النطاق",
-            urlToEvaluate = "الرابط المراد فحصه",
-            configuredRules = "القواعد المُعدَّة",
-            blockedAuditLog = "سجل الحظر والتدقيق",
-            settingsTitle = "الإعدادات والمشاريع",
-            localProxyServer = "خادم الوكيل المحلي",
-            bindHost = "عنوان الاستماع",
-            port = "المنفذ",
-            connectMs = "مهلة الاتصال (ms)",
-            readMs = "مهلة القراءة (ms)",
-            keepAlive = "إبقاء الاتصال HTTP Keep-Alive",
-            autoPassiveAnalysis = "التحليل السلبي التلقائي",
-            upstreamProxy = "وكيل علوي (اختياري)",
-            saveProxySettings = "حفظ إعدادات الوكيل",
-            projectManager = "إدارة المشاريع",
-            newProjectName = "اسم المشروع الجديد",
-            toolsTitle = "أدوات الجودة والتحليل",
-            toolsSubtitle = "أدوات فحص محلية وأدوات إعادة إرسال محمية بالنطاق.",
-            toolsGroupActive = "الوكيل والمتصفح والجذر (Root)",
-            toolsGroupAnalysis = "التحليل وفك الترميز",
-            toolsGroupWorkspace = "المشاريع والأتمتة",
-            toolBrowserTitle = "المتصفح المدمج",
-            toolBrowserSub = "متصفح WebView متصل بالوكيل",
-            toolQuettaTitle = "إضافة Quetta",
-            toolQuettaSub = "توليد إضافة burpdroid.crx",
-            toolRootTitle = "صلاحيات Magisk",
-            toolRootSub = "وكيل النظام و iptables و CA",
-            toolIntruderTitle = "Intruder",
-            toolIntruderSub = "إعادة إرسال قوائم §علامات§",
-            toolMatchReplaceTitle = "مطابقة واستبدال",
-            toolMatchReplaceSub = "قواعد مرتبة للترويسات والمحتوى",
-            toolCookiesTitle = "محرر الكوكيز",
-            toolCookiesSub = "عرض وتعديل خصائص الكوكيز",
-            toolFindingsTitle = "النتائج السلبية",
-            toolFindingsSub = "الترويسات والكوكيز و CORS",
-            toolDecoderTitle = "فك الترميز",
-            toolDecoderSub = "URL, B64, Hex, HTML, Unicode",
-            toolJwtTitle = "فاحص JWT",
-            toolJwtSub = "تحليل الصلاحيات والخوارزمية",
-            toolComparerTitle = "المُقارِن",
-            toolComparerSub = "مقارنة سطرية وحرفية",
-            toolSequencerTitle = "تحليل العشوائية",
-            toolSequencerSub = "الإنتروبي وتكرار الرموز",
-            toolSessionsTitle = "إدارة الجلسات",
-            toolSessionsSub = "قوالب الترويسات والكوكيز",
-            toolReportsTitle = "مولّد التقارير",
-            toolReportsSub = "تصدير تقرير Markdown",
-            toolExportTitle = "تصدير / استيراد",
-            toolExportSub = "ملفات JSON للمشروع والقواعد",
-            toolPluginsTitle = "الإضافات الداخلية",
-            toolPluginsSub = "خطافات فحص داخلية",
-            browserTitle = "متصفح BurpDroid",
-            browserProxyOn = "الوكيل نشط",
-            browserProxyOff = "الوكيل متوقف",
-            browserStartProxy = "تشغيل الوكيل",
-            browserSslTitle = "شهادة TLS غير موثوقة",
-            browserSslWarning = "لا يقوم التطبيق بتجاوز أخطاء SSL بصمت أبداً. قم بتثبيت شهادة BurpDroid CA للفحص الآمن، أو المتابعة لمرة واحدة فقط لبيئة اختبارك المحلية المصرّح بها.",
-            browserSslCancel = "إلغاء (آمن)",
-            browserSslProceedOnce = "متابعة لمرة واحدة",
-            browserErrorTitle = "خطأ في تحميل الصفحة",
-            browserDownloadStarted = "بدأ التنزيل",
-            browserCaptured = "مُلتقطة",
-            quettaTitle = "إضافة Quetta (burpdroid.crx)",
-            quettaSubtitle = "إضافة Chromium MV3 موقَّعة ومتصلة فعلياً بمحرك الاعتراض المحلي",
-            quettaGenerateCrx = "توليد burpdroid.crx",
-            quettaExportCrx = "مشاركة / حفظ .crx",
-            quettaExportZip = "مشاركة / حفظ .zip",
-            quettaCompatTitle = "توافق واجهات Quetta",
-            quettaInstallTitle = "خطوات التثبيت في متصفح Quetta",
-            quettaBridgeTitle = "جسر الاتصال المحلي المباشر",
-            quettaIngestCount = "التقاطات الإضافة",
-            rootTitle = "ميزات Magisk Root",
-            rootSubtitle = "وكيل النظام، إعادة توجيه التطبيقات عبر iptables، وشهادة CA",
-            rootDetectBtn = "إعادة الفحص",
-            rootRequestBtn = "طلب صلاحية Root",
-            rootStatusLabel = "حالة Root",
-            rootSystemProxyTitle = "وكيل HTTP العالمي للنظام",
-            rootApplyProxy = "تطبيق وكيل النظام",
-            rootClearProxy = "إزالة وكيل النظام",
-            rootPerAppTitle = "توجيه تطبيقات مختارة (iptables)",
-            rootClearIptables = "مسح كل القواعد",
-            rootCaTitle = "شهادة الجذر للنظام (مختبرات مصرّح بها)",
-            rootInstallTempCa = "تركيب CA مؤقت",
-            rootRemoveTempCa = "إزالة CA المؤقت",
-            rootExportMagiskModule = "تصدير وحدة Magisk (.zip)",
-            rootCleanupAll = "استعادة كافة إعدادات النظام",
-            rootLogTitle = "سجل أوامر Root",
-            rootNotRootedMsg = "لم يتم العثور على Magisk أو su. جميع الميزات بدون Root (الوكيل، المتصفح، المُكرِّر، إضافة Quetta، المحللات) تعمل بالكامل.",
-            rootDeniedMsg = "تم رفض صلاحية Root من Magisk. اسمح للصلاحية من تطبيق Magisk لتفعيل وكيل النظام و iptables وتركيب CA."
-        )
+    companion object {
+        val EN: AppStrings = object : AppStrings {
+            override val isRtl = false
+            override val languageCode = "en"
+            override val navDashboard = "Dashboard"
+            override val navTraffic = "Traffic"
+            override val navRepeater = "Repeater"
+            override val navTools = "Tools"
+            override val navScope = "Scope"
+            override val back = "Back"
+            override val close = "Close"
+            override val save = "Save"
+            override val cancel = "Cancel"
+            override val clear = "Clear"
+            override val delete = "Delete"
+            override val add = "Add"
+            override val start = "Start"
+            override val stop = "Stop"
+            override val retry = "Retry"
+            override val copy = "Copy"
+            override val share = "Share"
+            override val export = "Export"
+            override val importAction = "Import"
+            override val settings = "Settings"
+            override val active = "ACTIVE"
+            override val standby = "STANDBY"
+            override val switchAction = "Switch"
+            override val create = "Create"
+            override val search = "Search"
+            override val all = "All"
+            override val apply = "Apply"
+            override val reset = "Reset"
+            override val refresh = "Refresh"
+            override val open = "Open"
+            override val enabled = "ON"
+            override val disabled = "OFF"
+            override val emptyLabel = "(empty)"
+            override val inScopeBadge = "IN SCOPE"
+            override val outOfScopeBadge = "OUT OF SCOPE"
+            override val wrapLines = "Wrap lines"
+            override val toggleSyntaxTheme = "Toggle syntax theme"
+            override val lineNumbers = "Lines"
+            override val languageLabel = "Language / اللغة"
+            override val languageSubtitle = "Switch between English (LTR) and Arabic (RTL). Saved permanently."
+            override val english = "English"
+            override val arabic = "العربية"
+            override val globalInterceptOn = "Intercept ON"
+            override val globalInterceptOff = "Intercept OFF"
+            override val emergencyRestore = "Emergency Network Restoration"
+            override val emergencyRestoreShort = "Restore Net"
+            override val emergencyRestoreConfirmTitle = "Restore Device Network?"
+            override val emergencyRestoreConfirmBody = "This removes ONLY BurpDroid's BURPDROID_NAT iptables chain, restores the previous global http_proxy (or clears it), unmounts any temporary CA overlay, and releases paused requests. Unrelated firewall rules are never touched."
+            override val restoringNetwork = "Restoring network settings…"
+            override val proxyActive = "PROXY ACTIVE"
+            override val proxyStandby = "PROXY STANDBY"
+            override val scopeRulesSuffix = "scope rules"
+            override val historyLabel = "History"
+            override val interceptedLabel = "Intercepted"
+            override val findingsLabel = "Findings"
+            override val inScopeHits = "In-Scope Hits"
+            override val localRootCa = "Local Root CA (TLS Intercept)"
+            override val exportPem = "Export PEM"
+            override val regenerateCa = "Regenerate CA"
+            override val quickLaunch = "Quick Launch"
+            override val scopeEmptyTitle = "Target Scope is Empty (Default-Deny)"
+            override val scopeEmptySubtitle = "Add your authorized test domain in Scope before using Repeater or Intruder."
+            override val recentAuditTitle = "Recent Activity & Scope Audit"
+            override val noAuditEvents = "No audit events yet. Start the proxy or test a scoped request."
+            override val connectionsSuffix = "conns"
+            override val pausedSuffix = "paused"
+            override val appRedirectBadge = "apps redirected"
+            override val tabHistory = "History"
+            override val tabIntercept = "Intercept"
+            override val tabSiteMap = "Site Map"
+            override val tabWs = "WS"
+            override val searchPlaceholder = "Search domain, URL, status, body…"
+            override val inScopeChip = "In Scope"
+            override val hideStaticChip = "Hide Static"
+            override val showAllChip = "Show All"
+            override val statusFilterLabel = "Status"
+            override val categoryFilterLabel = "Type"
+            override val mimeFilterPlaceholder = "MIME filter (e.g. json, html)"
+            override val noHistoryTitle = "No HTTP History"
+            override val noHistorySubtitle = "Start the proxy and browse through 127.0.0.1:8080, or send a scoped request from Repeater."
+            override val historyCountShown = "shown"
+            override val requestTab = "Request"
+            override val responseTab = "Response"
+            override val sendToRepeater = "Repeater"
+            override val sendToIntruder = "Intruder"
+            override val diffLeft = "Diff L"
+            override val diffRight = "Diff R"
+            override val sourceAppLabel = "Source"
+            override val interceptOnTitle = "Intercept ON — Pausing Traffic"
+            override val interceptOffTitle = "Intercept OFF — Passing Through"
+            override val interceptDesc = "Edit method, URL, path, query, headers, and body before forwarding, dropping, or sending to Repeater. Turning OFF keeps proxy & history running."
+            override val interceptRequests = "Requests"
+            override val interceptResponses = "Responses"
+            override val forward = "Forward"
+            override val drop = "Drop"
+            override val forwardAll = "Forward All"
+            override val dropAll = "Drop All"
+            override val methodLabel = "Method"
+            override val pathLabel = "Path"
+            override val queryLabel = "Query"
+            override val urlFilterRegex = "URL regex filter"
+            override val methodFilterHint = "Methods (GET,POST)"
+            override val contentTypeFilter = "Content-Type filter"
+            override val queueEmptyTitle = "Intercept Queue is Empty"
+            override val queueEmptySubtitle = "When Intercept is ON, matching traffic pauses here for live editing."
+            override val siteMapEmptyTitle = "Site Map is Empty"
+            override val siteMapEmptySubtitle = "Captured hosts and paths appear here automatically."
+            override val wsEmptyTitle = "No WebSocket Frames"
+            override val wsEmptySubtitle = "WS/WSS upgrade frames (101) appear here while proxying."
+            override val targetUrl = "Target URL"
+            override val sendRequest = "Send Request"
+            override val sending = "Sending…"
+            override val addToScope = "Add to Scope"
+            override val sessionLabel = "Session"
+            override val headersLabel = "Headers"
+            override val paramsLabel = "Params"
+            override val bodyLabel = "Body"
+            override val importOpenApi = "Import OpenAPI"
+            override val newTab = "New Tab"
+            override val queryParamsTitle = "Query Parameters"
+            override val noQueryParams = "No query parameters in URL."
+            override val addParam = "Add Param"
+            override val responseWaiting = "Send the request to inspect the response here."
+            override val responseTitle = "Response"
+            override val syntaxHighlightLabel = "Syntax Highlighting"
+            override val openApiHint = "Paste OpenAPI 3.x / Swagger JSON"
+            override val targetScopeTitle = "Target Scope"
+            override val targetScopeSubtitle = "Strict default-deny gate for all active replay tools."
+            override val addScopePattern = "Add Scope Pattern"
+            override val quickPresets = "Quick Presets"
+            override val noteOptional = "Note (optional)"
+            override val include = "Include"
+            override val exclude = "Exclude"
+            override val addRule = "Add Rule"
+            override val scopeTester = "Scope Tester"
+            override val urlToEvaluate = "URL to evaluate"
+            override val configuredRules = "Configured Rules"
+            override val noScopeRules = "No scope rules configured yet."
+            override val blockedAuditLog = "Blocked / Audit Log"
+            override val settingsTitle = "Settings & Projects"
+            override val localProxyServer = "Local Proxy Server"
+            override val bindHost = "Bind Host"
+            override val port = "Port"
+            override val connectMs = "Connect ms"
+            override val readMs = "Read ms"
+            override val keepAlive = "HTTP Keep-Alive"
+            override val autoPassiveAnalysis = "Auto Passive Analysis"
+            override val upstreamProxy = "Upstream Proxy (Optional)"
+            override val upstreamHost = "Upstream Host"
+            override val upstreamPort = "Upstream Port"
+            override val upstreamNone = "None"
+            override val saveProxySettings = "Save Proxy Settings"
+            override val projectManager = "Project Manager (Namespaces)"
+            override val newProjectName = "New project name"
+            override val activeBadge = "ACTIVE"
+            override val syntaxThemeTitle = "Code Syntax Theme"
+            override val syntaxThemeSubtitle = "Choose dark or light colors for HTTP/HTML/JSON/JS/CSS viewers and editors."
+            override val syntaxDark = "Dark Theme"
+            override val syntaxLight = "Light Theme"
+            override val toolsTitle = "QA & Analysis Tools"
+            override val toolsSubtitle = "Offline inspectors and scope-enforced replay utilities."
+            override val toolsGroupActive = "Proxy, Browser & Root"
+            override val toolsGroupAnalysis = "Analysis & Codecs"
+            override val toolsGroupWorkspace = "Workspace & Automation"
+            override val toolBrowserTitle = "Proxied Browser"
+            override val toolBrowserSub = "Rendered view & raw HTTP source"
+            override val toolAppInterceptTitle = "Per-App Interception"
+            override val toolAppInterceptSub = "Pick apps with icons (root NAT)"
+            override val toolQuettaTitle = "Quetta Extension"
+            override val toolQuettaSub = "Generate signed burpdroid.crx"
+            override val toolRootTitle = "Magisk Root"
+            override val toolRootSub = "System proxy, iptables & CA"
+            override val toolIntruderTitle = "Intruder"
+            override val toolIntruderSub = "Wordlist replay (§markers§)"
+            override val toolMatchReplaceTitle = "Match & Replace"
+            override val toolMatchReplaceSub = "Ordered header/body rules"
+            override val toolCookiesTitle = "Cookie Editor"
+            override val toolCookiesSub = "Per-domain flags & values"
+            override val toolFindingsTitle = "Passive Findings"
+            override val toolFindingsSub = "Headers, cookies, CORS, errors"
+            override val toolDecoderTitle = "Decoder"
+            override val toolDecoderSub = "URL, B64, Hex, HTML, Unicode"
+            override val toolJwtTitle = "JWT Inspector"
+            override val toolJwtSub = "Claims, expiry & alg audit"
+            override val toolComparerTitle = "Comparer"
+            override val toolComparerSub = "Line & char diff tool"
+            override val toolSequencerTitle = "Sequencer"
+            override val toolSequencerSub = "Token entropy & frequency"
+            override val toolSessionsTitle = "Session Manager"
+            override val toolSessionsSub = "Saved header/cookie presets"
+            override val toolReportsTitle = "Report Generator"
+            override val toolReportsSub = "Export Markdown report"
+            override val toolExportTitle = "Export / Import"
+            override val toolExportSub = "Project & rules JSON"
+            override val toolPluginsTitle = "Plugins"
+            override val toolPluginsSub = "In-process request hooks"
+            override val browserTitle = "BurpDroid Browser"
+            override val browserProxyOn = "Proxy ON"
+            override val browserProxyOff = "Proxy OFF"
+            override val browserStartProxy = "Start Proxy"
+            override val browserModeRendered = "Browser View"
+            override val browserModeRaw = "Raw Response"
+            override val browserRawSourceTitle = "Raw HTTP Response"
+            override val browserRawFromProxy = "Captured via Proxy Engine"
+            override val browserRawFromDom = "DOM HTML Snapshot (Start proxy for exact HTTP headers/body)"
+            override val browserRawEmpty = "No response captured for this URL yet. Reload with Proxy ON for full HTTP response."
+            override val browserSslTitle = "TLS Certificate Untrusted"
+            override val browserSslWarning = "SSL validation is NEVER bypassed silently. Install the BurpDroid Root CA for clean HTTPS inspection, or proceed once only if this is your authorized local test host."
+            override val browserSslCancel = "Cancel (Safe)"
+            override val browserSslProceedOnce = "Proceed Once"
+            override val browserErrorTitle = "Page Load Error"
+            override val browserDownloadStarted = "Download started"
+            override val browserCaptured = "captured"
+            override val browserHome = "Home"
+            override val browserReload = "Reload"
+            override val browserGo = "Go"
+            override val appInterceptTitle = "Per-App Interception"
+            override val appInterceptSubtitle = "Choose which apps route HTTP/HTTPS traffic through BurpDroid's isolated BURPDROID_NAT chain."
+            override val appInterceptBrowsersOnly = "Browsers"
+            override val appInterceptApplyBtn = "Apply Rules"
+            override val appInterceptClearAll = "Clear All Rules"
+            override val appInterceptSelectedCount = "selected"
+            override val appInterceptActiveCount = "active NAT rules"
+            override val appInterceptSearchHint = "Search app name or package…"
+            override val appInterceptNoApps = "No matching installed apps found."
+            override val appInterceptRootNote = "Requires Magisk root for UID-based iptables NAT redirection. Only selected app UIDs are redirected inside the isolated BURPDROID_NAT chain."
+            override val appInterceptNonRootNote = "Root is not granted. Non-root Android restricts redirecting other apps without a VPN tunnel; the built-in browser and Quetta extension still work without root."
+            override val appInterceptUninstallNote = "Android OS does not allow an app's code to run during uninstall. Stop/Disable interception before uninstalling, or use Emergency Network Restoration."
+            override val appInterceptBrowserTag = "Browser"
+            override val quettaTitle = "Quetta Extension (burpdroid.crx)"
+            override val quettaSubtitle = "Signed Chromium MV3 extension with live proxy & loopback ingest"
+            override val quettaGenerateCrx = "Generate burpdroid.crx"
+            override val quettaExportCrx = "Share / Save .crx"
+            override val quettaExportZip = "Share / Save .zip"
+            override val quettaCompatTitle = "Quetta API Compatibility"
+            override val quettaInstallTitle = "Installation in Quetta Browser"
+            override val quettaBridgeTitle = "Live Loopback Companion Bridge"
+            override val quettaIngestCount = "Extension captures"
+            override val quettaStatusRunning = "Bridge Listening"
+            override val quettaStatusStopped = "Proxy Stopped"
+            override val quettaInstallSteps = "1. Tap Generate burpdroid.crx\n2. Tap Share / Save .crx (or .zip for unpacked)\n3. Open Quetta → Extensions → Developer mode → Install CRX / Load unpacked\n4. Start BurpDroid Proxy, then toggle Interception inside the extension popup"
+            override val rootTitle = "Magisk Root Features"
+            override val rootSubtitle = "System proxy, isolated BURPDROID_NAT per-app redirect & CA tools"
+            override val rootDetectBtn = "Re-check Root"
+            override val rootRequestBtn = "Request Root (Magisk)"
+            override val rootStatusLabel = "Root Status"
+            override val rootSystemProxyTitle = "System Global HTTP Proxy"
+            override val rootApplyProxy = "Apply Global Proxy"
+            override val rootClearProxy = "Clear Global Proxy"
+            override val rootPerAppTitle = "Per-App TCP Redirection (iptables)"
+            override val rootClearIptables = "Clear All Rules"
+            override val rootCaTitle = "System CA Certificate (Authorized Labs)"
+            override val rootInstallTempCa = "Mount Temp CA"
+            override val rootRemoveTempCa = "Unmount Temp CA"
+            override val rootExportMagiskModule = "Export Magisk CA Module (.zip)"
+            override val rootCleanupAll = "Restore All System Changes"
+            override val rootLogTitle = "Root Command Log"
+            override val rootNoLogs = "No root commands executed yet."
+            override val rootNotRootedMsg = "No su/Magisk binary detected. All non-root features (proxy, browser, Repeater, Quetta extension, analyzers) remain fully functional."
+            override val rootDeniedMsg = "Root permission was denied by Magisk. Grant permission in Magisk Manager to unlock system proxy, iptables redirection, and CA mount."
+            override val rootBinaryLabel = "Binary"
+            override val rootMountedLabel = "MOUNTED"
+            override val rootNotMountedLabel = "Not mounted"
+            override val rootCurrentProxyLabel = "Current global http_proxy"
+            override val rootNoneLabel = "(none)"
+            override val decoderInputLabel = "Input"
+            override val decoderOutputLabel = "Output"
+            override val decoderChainLabel = "Transform Chain"
+            override val jwtInputLabel = "Paste JWT token"
+            override val jwtHeaderLabel = "Header"
+            override val jwtPayloadLabel = "Payload / Claims"
+            override val jwtWarningsLabel = "Security Warnings"
+            override val jwtInvalidMsg = "Invalid JWT format (expected 3 dot-separated Base64URL parts)."
+            override val comparerLeftLabel = "Left Text"
+            override val comparerRightLabel = "Right Text"
+            override val comparerRunDiff = "Compare"
+            override val comparerNoDiff = "Texts are identical."
+            override val sequencerInputLabel = "Sample tokens (one per line)"
+            override val sequencerAnalyzeBtn = "Analyze Entropy"
+            override val sequencerHint = "Paste multiple session IDs, CSRF tokens, or nonces (one per line)."
+            override val intruderTemplateTitle = "Request Template (use §markers§)"
+            override val intruderModeTitle = "Attack Mode"
+            override val intruderPayloadsLabel = "Payload Set 1 (one per line)"
+            override val intruderPayloads2Label = "Payload Set 2 (Pitchfork / Cluster Bomb)"
+            override val intruderConcurrency = "Concurrency"
+            override val intruderDelayMs = "Delay (ms)"
+            override val intruderStartBtn = "Start Attack"
+            override val intruderStopBtn = "Stop"
+            override val intruderExportCsv = "Export CSV"
+            override val intruderNoResults = "No results yet. Ensure the target URL is in Scope before starting."
+            override val findingsScanAll = "Scan All History"
+            override val findingsEmptyTitle = "No Passive Findings"
+            override val findingsEmptySubtitle = "Run passive analysis or capture traffic to detect header/cookie/CORS issues."
+            override val matchReplaceTitle = "Add Match & Replace Rule"
+            override val matchReplaceName = "Rule name"
+            override val matchReplacePattern = "Match pattern"
+            override val matchReplaceReplacement = "Replacement"
+            override val matchReplaceRegex = "Regex"
+            override val matchReplacePreview = "Live Preview"
+            override val matchReplaceEmpty = "No Match & Replace rules configured."
+            override val cookieDomainLabel = "Domain"
+            override val cookieNameLabel = "Name"
+            override val cookieValueLabel = "Value"
+            override val cookieEmpty = "No cookies stored yet."
+            override val sessionNameLabel = "Session name"
+            override val sessionDescLabel = "Description"
+            override val sessionApplyActive = "Apply to Repeater"
+            override val sessionEmpty = "No session presets saved yet."
+            override val reportGenerateBtn = "Generate Markdown Report"
+            override val reportIncludeHistory = "Include HTTP history sample"
+            override val reportEmpty = "Tap Generate to create a Markdown security & QA report."
+            override val exportProjectBtn = "Export Project JSON"
+            override val exportRulesBtn = "Export Rules JSON"
+            override val importJsonLabel = "JSON Payload"
+            override val importProjectBtn = "Import Project"
+            override val importRulesBtn = "Import Rules"
+            override val pluginsNotice = "In-process Kotlin hooks only. External dynamic code loading (.dex/.jar/.so) is prohibited on Android for security."
+            override val pluginsLogsTitle = "Plugin Execution Log"
+            override val pluginsNoLogs = "No plugin executions yet."
+            override val toastProxySaved = "Proxy settings saved"
+            override val toastHistoryCleared = "History cleared"
+            override val toastCopiedToRepeater = "Copied to new Repeater tab"
+            override val toastScopeRuleAdded = "Scope rule added"
+            override val toastRuleSaved = "Rule saved"
+            override val toastCookieSaved = "Cookie saved"
+            override val toastSessionSaved = "Session preset saved"
+            override val toastCaRegenerated = "Root CA regenerated"
+            override val toastProjectSwitched = "Project switched"
+            override val toastNetworkRestored = "Network restored cleanly"
+            override val toastNetworkRestoreFailed = "Network restoration incomplete"
+            override val toastInterceptEnabled = "Intercept ON — holding requests"
+            override val toastInterceptDisabled = "Intercept OFF — passing traffic"
+        }
+
+        val AR: AppStrings = object : AppStrings {
+            override val isRtl = true
+            override val languageCode = "ar"
+            override val navDashboard = "الرئيسية"
+            override val navTraffic = "الحركة"
+            override val navRepeater = "المُكرِّر"
+            override val navTools = "الأدوات"
+            override val navScope = "النطاق"
+            override val back = "رجوع"
+            override val close = "إغلاق"
+            override val save = "حفظ"
+            override val cancel = "إلغاء"
+            override val clear = "مسح"
+            override val delete = "حذف"
+            override val add = "إضافة"
+            override val start = "تشغيل"
+            override val stop = "إيقاف"
+            override val retry = "إعادة"
+            override val copy = "نسخ"
+            override val share = "مشاركة"
+            override val export = "تصدير"
+            override val importAction = "استيراد"
+            override val settings = "الإعدادات"
+            override val active = "نشط"
+            override val standby = "متوقف"
+            override val switchAction = "تبديل"
+            override val create = "إنشاء"
+            override val search = "بحث"
+            override val all = "الكل"
+            override val apply = "تطبيق"
+            override val reset = "إعادة ضبط"
+            override val refresh = "تحديث"
+            override val open = "فتح"
+            override val enabled = "مُفعَّل"
+            override val disabled = "معطَّل"
+            override val emptyLabel = "(فارغ)"
+            override val inScopeBadge = "ضمن النطاق"
+            override val outOfScopeBadge = "خارج النطاق"
+            override val wrapLines = "التفاف الأسطر"
+            override val toggleSyntaxTheme = "تبديل سمة التلوين"
+            override val lineNumbers = "أرقام الأسطر"
+            override val languageLabel = "اللغة / Language"
+            override val languageSubtitle = "التبديل بين العربية (من اليمين لليسار) والإنجليزية. يُحفظ تلقائياً."
+            override val english = "English"
+            override val arabic = "العربية"
+            override val globalInterceptOn = "الاعتراض مُفعَّل"
+            override val globalInterceptOff = "الاعتراض متوقف"
+            override val emergencyRestore = "استعادة الشبكة الطارئة"
+            override val emergencyRestoreShort = "استعادة الشبكة"
+            override val emergencyRestoreConfirmTitle = "استعادة شبكة الجهاز؟"
+            override val emergencyRestoreConfirmBody = "سيؤدي هذا إلى إزالة سلسلة BURPDROID_NAT الخاصة بـ BurpDroid فقط، واستعادة إعداد وكيل النظام السابق (أو حذفه)، وفك تركيب الشهادة المؤقتة، وتمرير الطلبات الموقوفة. لن تُمس أي قواعد جدار حماية أخرى."
+            override val restoringNetwork = "جارٍ استعادة إعدادات الشبكة…"
+            override val proxyActive = "الوكيل نشط"
+            override val proxyStandby = "الوكيل متوقف"
+            override val scopeRulesSuffix = "قواعد نطاق"
+            override val historyLabel = "السجل"
+            override val interceptedLabel = "مُعترَض"
+            override val findingsLabel = "النتائج"
+            override val inScopeHits = "ضمن النطاق"
+            override val localRootCa = "شهادة الجذر المحلية (TLS)"
+            override val exportPem = "تصدير PEM"
+            override val regenerateCa = "إعادة توليد CA"
+            override val quickLaunch = "وصول سريع"
+            override val scopeEmptyTitle = "نطاق الهدف فارغ (حظر افتراضي)"
+            override val scopeEmptySubtitle = "أضف نطاق الاختبار المصرّح به في تبويب النطاق قبل استخدام المُكرِّر أو أداة Intruder."
+            override val recentAuditTitle = "النشاط الأخير وسجل التدقيق"
+            override val noAuditEvents = "لا توجد أحداث تدقيق بعد. شغّل الوكيل أو اختبر طلباً ضمن النطاق."
+            override val connectionsSuffix = "اتصال"
+            override val pausedSuffix = "موقوف"
+            override val appRedirectBadge = "تطبيقات موجّهة"
+            override val tabHistory = "السجل"
+            override val tabIntercept = "الاعتراض"
+            override val tabSiteMap = "خريطة الموقع"
+            override val tabWs = "WS"
+            override val searchPlaceholder = "بحث في النطاق أو الرابط أو الحالة أو المحتوى…"
+            override val inScopeChip = "ضمن النطاق"
+            override val hideStaticChip = "إخفاء الثابتة"
+            override val showAllChip = "عرض الكل"
+            override val statusFilterLabel = "الحالة"
+            override val categoryFilterLabel = "النوع"
+            override val mimeFilterPlaceholder = "تصفية MIME (مثال: json, html)"
+            override val noHistoryTitle = "لا يوجد سجل HTTP"
+            override val noHistorySubtitle = "شغّل الوكيل وتصفح عبر 127.0.0.1:8080 أو أرسل طلباً من المُكرِّر."
+            override val historyCountShown = "معروض"
+            override val requestTab = "الطلب"
+            override val responseTab = "الاستجابة"
+            override val sendToRepeater = "المُكرِّر"
+            override val sendToIntruder = "Intruder"
+            override val diffLeft = "مقارنة ي"
+            override val diffRight = "مقارنة ش"
+            override val sourceAppLabel = "المصدر"
+            override val interceptOnTitle = "الاعتراض مُفعَّل — إيقاف مؤقت للحركة"
+            override val interceptOffTitle = "الاعتراض متوقف — تمرير مباشر"
+            override val interceptDesc = "عدّل الطريقة والرابط والمسار والمعاملات والترويسات والمحتوى قبل التمرير أو الإسقاط أو الإرسال للمُكرِّر. عند الإيقاف يستمر الوكيل والسجل بالعمل."
+            override val interceptRequests = "الطلبات"
+            override val interceptResponses = "الاستجابات"
+            override val forward = "تمرير"
+            override val drop = "إسقاط"
+            override val forwardAll = "تمرير الكل"
+            override val dropAll = "إسقاط الكل"
+            override val methodLabel = "الطريقة"
+            override val pathLabel = "المسار"
+            override val queryLabel = "الاستعلام"
+            override val urlFilterRegex = "تصفية الرابط (Regex)"
+            override val methodFilterHint = "الطرق (GET,POST)"
+            override val contentTypeFilter = "تصفية نوع المحتوى"
+            override val queueEmptyTitle = "قائمة الاعتراض فارغة"
+            override val queueEmptySubtitle = "عند تفعيل الاعتراض ستتوقف الطلبات المطابقة هنا للتعديل المباشر."
+            override val siteMapEmptyTitle = "خريطة الموقع فارغة"
+            override val siteMapEmptySubtitle = "تظهر النطاقات والمسارات المُلتقطة هنا تلقائياً."
+            override val wsEmptyTitle = "لا توجد إطارات WebSocket"
+            override val wsEmptySubtitle = "تظهر إطارات WS/WSS هنا أثناء التمرير عبر الوكيل."
+            override val targetUrl = "الرابط الهدف"
+            override val sendRequest = "إرسال الطلب"
+            override val sending = "جارٍ الإرسال…"
+            override val addToScope = "إضافة للنطاق"
+            override val sessionLabel = "جلسة"
+            override val headersLabel = "الترويسات"
+            override val paramsLabel = "المعاملات"
+            override val bodyLabel = "المحتوى"
+            override val importOpenApi = "استيراد OpenAPI"
+            override val newTab = "تبويب جديد"
+            override val queryParamsTitle = "معاملات الاستعلام"
+            override val noQueryParams = "لا توجد معاملات استعلام في الرابط."
+            override val addParam = "إضافة معامل"
+            override val responseWaiting = "أرسل الطلب لعرض الاستجابة هنا."
+            override val responseTitle = "الاستجابة"
+            override val syntaxHighlightLabel = "تلوين الشيفرة"
+            override val openApiHint = "الصق ملف OpenAPI 3.x / Swagger JSON"
+            override val targetScopeTitle = "نطاق الهدف"
+            override val targetScopeSubtitle = "بوابة حماية إلزامية تمنع إرسال أي طلب خارج النطاق المصرّح به."
+            override val addScopePattern = "إضافة قاعدة نطاق"
+            override val quickPresets = "إعدادات سريعة"
+            override val noteOptional = "ملاحظة (اختياري)"
+            override val include = "تضمين"
+            override val exclude = "استبعاد"
+            override val addRule = "إضافة قاعدة"
+            override val scopeTester = "مُختبر النطاق"
+            override val urlToEvaluate = "الرابط المراد فحصه"
+            override val configuredRules = "القواعد المُعدَّة"
+            override val noScopeRules = "لم يتم إعداد أي قواعد نطاق بعد."
+            override val blockedAuditLog = "سجل الحظر والتدقيق"
+            override val settingsTitle = "الإعدادات والمشاريع"
+            override val localProxyServer = "خادم الوكيل المحلي"
+            override val bindHost = "عنوان الاستماع"
+            override val port = "المنفذ"
+            override val connectMs = "مهلة الاتصال (ms)"
+            override val readMs = "مهلة القراءة (ms)"
+            override val keepAlive = "إبقاء الاتصال HTTP Keep-Alive"
+            override val autoPassiveAnalysis = "التحليل السلبي التلقائي"
+            override val upstreamProxy = "وكيل علوي (اختياري)"
+            override val upstreamHost = "عنوان الوكيل العلوي"
+            override val upstreamPort = "منفذ الوكيل العلوي"
+            override val upstreamNone = "بدون"
+            override val saveProxySettings = "حفظ إعدادات الوكيل"
+            override val projectManager = "إدارة المشاريع"
+            override val newProjectName = "اسم المشروع الجديد"
+            override val activeBadge = "نشط"
+            override val syntaxThemeTitle = "سمة تلوين الشيفرة"
+            override val syntaxThemeSubtitle = "اختر ألواناً داكنة أو فاتحة لعرض وتحرير HTTP/HTML/JSON/JS/CSS."
+            override val syntaxDark = "سمة داكنة"
+            override val syntaxLight = "سمة فاتحة"
+            override val toolsTitle = "أدوات الجودة والتحليل"
+            override val toolsSubtitle = "أدوات فحص محلية وأدوات إعادة إرسال محمية بالنطاق."
+            override val toolsGroupActive = "الوكيل والمتصفح والجذر"
+            override val toolsGroupAnalysis = "التحليل وفك الترميز"
+            override val toolsGroupWorkspace = "المشاريع والأتمتة"
+            override val toolBrowserTitle = "المتصفح المدمج"
+            override val toolBrowserSub = "عرض الصفحة والمصدر الخام"
+            override val toolAppInterceptTitle = "اعتراض التطبيقات"
+            override val toolAppInterceptSub = "اختيار التطبيقات بالأيقونات"
+            override val toolQuettaTitle = "إضافة Quetta"
+            override val toolQuettaSub = "توليد إضافة burpdroid.crx"
+            override val toolRootTitle = "صلاحيات Magisk"
+            override val toolRootSub = "وكيل النظام و iptables و CA"
+            override val toolIntruderTitle = "Intruder"
+            override val toolIntruderSub = "إعادة إرسال قوائم §علامات§"
+            override val toolMatchReplaceTitle = "مطابقة واستبدال"
+            override val toolMatchReplaceSub = "قواعد مرتبة للترويسات والمحتوى"
+            override val toolCookiesTitle = "محرر الكوكيز"
+            override val toolCookiesSub = "عرض وتعديل خصائص الكوكيز"
+            override val toolFindingsTitle = "النتائج السلبية"
+            override val toolFindingsSub = "الترويسات والكوكيز و CORS"
+            override val toolDecoderTitle = "فك الترميز"
+            override val toolDecoderSub = "URL, B64, Hex, HTML, Unicode"
+            override val toolJwtTitle = "فاحص JWT"
+            override val toolJwtSub = "تحليل الصلاحيات والخوارزمية"
+            override val toolComparerTitle = "المُقارِن"
+            override val toolComparerSub = "مقارنة سطرية وحرفية"
+            override val toolSequencerTitle = "تحليل العشوائية"
+            override val toolSequencerSub = "الإنتروبي وتكرار الرموز"
+            override val toolSessionsTitle = "إدارة الجلسات"
+            override val toolSessionsSub = "قوالب الترويسات والكوكيز"
+            override val toolReportsTitle = "مولّد التقارير"
+            override val toolReportsSub = "تصدير تقرير Markdown"
+            override val toolExportTitle = "تصدير / استيراد"
+            override val toolExportSub = "ملفات JSON للمشروع والقواعد"
+            override val toolPluginsTitle = "الإضافات الداخلية"
+            override val toolPluginsSub = "خطافات فحص داخلية"
+            override val browserTitle = "متصفح BurpDroid"
+            override val browserProxyOn = "الوكيل نشط"
+            override val browserProxyOff = "الوكيل متوقف"
+            override val browserStartProxy = "تشغيل الوكيل"
+            override val browserModeRendered = "عرض المتصفح"
+            override val browserModeRaw = "الاستجابة الخام"
+            override val browserRawSourceTitle = "استجابة HTTP الخام"
+            override val browserRawFromProxy = "مُلتقطة عبر محرك الوكيل"
+            override val browserRawFromDom = "لقطة DOM HTML (شغّل الوكيل للحصول على الترويسات الخام)"
+            override val browserRawEmpty = "لا توجد استجابة مُلتقطة لهذا الرابط بعد. أعد التحميل أثناء تشغيل الوكيل."
+            override val browserSslTitle = "شهادة TLS غير موثوقة"
+            override val browserSslWarning = "لا يقوم التطبيق بتجاوز أخطاء SSL بصمت أبداً. قم بتثبيت شهادة BurpDroid CA للفحص الآمن، أو المتابعة لمرة واحدة فقط لبيئة اختبارك المحلية المصرّح بها."
+            override val browserSslCancel = "إلغاء (آمن)"
+            override val browserSslProceedOnce = "متابعة لمرة واحدة"
+            override val browserErrorTitle = "خطأ في تحميل الصفحة"
+            override val browserDownloadStarted = "بدأ التنزيل"
+            override val browserCaptured = "مُلتقطة"
+            override val browserHome = "الرئيسية"
+            override val browserReload = "إعادة تحميل"
+            override val browserGo = "انتقال"
+            override val appInterceptTitle = "اعتراض التطبيقات"
+            override val appInterceptSubtitle = "اختر التطبيقات التي يتم توجيه حركة HTTP/HTTPS الخاصة بها عبر سلسلة BURPDROID_NAT المعزولة."
+            override val appInterceptBrowsersOnly = "المتصفحات"
+            override val appInterceptApplyBtn = "تطبيق القواعد"
+            override val appInterceptClearAll = "مسح كل القواعد"
+            override val appInterceptSelectedCount = "محدد"
+            override val appInterceptActiveCount = "قواعد NAT نشطة"
+            override val appInterceptSearchHint = "بحث باسم التطبيق أو الحزمة…"
+            override val appInterceptNoApps = "لم يتم العثور على تطبيقات مطابقة."
+            override val appInterceptRootNote = "يتطلب صلاحية Magisk Root لتوجيه التطبيقات حسب UID داخل سلسلة BURPDROID_NAT المعزولة فقط."
+            override val appInterceptNonRootNote = "لم تُمنح صلاحية Root. لا يسمح Android بدون Root بتوجيه تطبيقات خارجية بدون VPN؛ يعمل المتصفح المدمج وإضافة Quetta بدون Root."
+            override val appInterceptUninstallNote = "لا يسمح نظام Android بتشغيل شيفرة التطبيق أثناء إزالته. أوقف الاعتراض قبل حذف التطبيق أو استخدم استعادة الشبكة الطارئة."
+            override val appInterceptBrowserTag = "متصفح"
+            override val quettaTitle = "إضافة Quetta (burpdroid.crx)"
+            override val quettaSubtitle = "إضافة Chromium MV3 موقَّعة ومتصلة فعلياً بمحرك الاعتراض المحلي"
+            override val quettaGenerateCrx = "توليد burpdroid.crx"
+            override val quettaExportCrx = "مشاركة / حفظ .crx"
+            override val quettaExportZip = "مشاركة / حفظ .zip"
+            override val quettaCompatTitle = "توافق واجهات Quetta"
+            override val quettaInstallTitle = "خطوات التثبيت في متصفح Quetta"
+            override val quettaBridgeTitle = "جسر الاتصال المحلي المباشر"
+            override val quettaIngestCount = "التقاطات الإضافة"
+            override val quettaStatusRunning = "الجسر يستمع"
+            override val quettaStatusStopped = "الوكيل متوقف"
+            override val quettaInstallSteps = "1. اضغط توليد burpdroid.crx\n2. اضغط مشاركة / حفظ .crx (أو .zip غير المضغوط)\n3. افتح Quetta ← الإضافات ← وضع المطور ← تثبيت CRX أو تحميل مجلد\n4. شغّل وكيل BurpDroid ثم فعّل الاعتراض من داخل الإضافة"
+            override val rootTitle = "ميزات Magisk Root"
+            override val rootSubtitle = "وكيل النظام، إعادة توجيه التطبيقات عبر BURPDROID_NAT، وشهادة CA"
+            override val rootDetectBtn = "إعادة الفحص"
+            override val rootRequestBtn = "طلب صلاحية Root"
+            override val rootStatusLabel = "حالة Root"
+            override val rootSystemProxyTitle = "وكيل HTTP العالمي للنظام"
+            override val rootApplyProxy = "تطبيق وكيل النظام"
+            override val rootClearProxy = "إزالة وكيل النظام"
+            override val rootPerAppTitle = "توجيه تطبيقات مختارة (iptables)"
+            override val rootClearIptables = "مسح كل القواعد"
+            override val rootCaTitle = "شهادة الجذر للنظام (مختبرات مصرّح بها)"
+            override val rootInstallTempCa = "تركيب CA مؤقت"
+            override val rootRemoveTempCa = "إزالة CA المؤقت"
+            override val rootExportMagiskModule = "تصدير وحدة Magisk (.zip)"
+            override val rootCleanupAll = "استعادة كافة إعدادات النظام"
+            override val rootLogTitle = "سجل أوامر Root"
+            override val rootNoLogs = "لم يتم تنفيذ أي أوامر Root بعد."
+            override val rootNotRootedMsg = "لم يتم العثور على Magisk أو su. جميع الميزات بدون Root (الوكيل، المتصفح، المُكرِّر، إضافة Quetta، المحللات) تعمل بالكامل."
+            override val rootDeniedMsg = "تم رفض صلاحية Root من Magisk. اسمح للصلاحية من تطبيق Magisk لتفعيل وكيل النظام و iptables وتركيب CA."
+            override val rootBinaryLabel = "الملف التنفيذي"
+            override val rootMountedLabel = "مُركَّب"
+            override val rootNotMountedLabel = "غير مُركَّب"
+            override val rootCurrentProxyLabel = "وكيل النظام الحالي http_proxy"
+            override val rootNoneLabel = "(لا يوجد)"
+            override val decoderInputLabel = "الإدخال"
+            override val decoderOutputLabel = "المُخرج"
+            override val decoderChainLabel = "سلسلة التحويل"
+            override val jwtInputLabel = "الصق رمز JWT"
+            override val jwtHeaderLabel = "الترويسة"
+            override val jwtPayloadLabel = "الحمولة / الادعاءات"
+            override val jwtWarningsLabel = "تحذيرات أمنية"
+            override val jwtInvalidMsg = "صيغة JWT غير صالحة (المتوقع 3 أجزاء مفصولة بنقطة)."
+            override val comparerLeftLabel = "النص الأول"
+            override val comparerRightLabel = "النص الثاني"
+            override val comparerRunDiff = "مقارنة"
+            override val comparerNoDiff = "النصان متطابقان."
+            override val sequencerInputLabel = "عينات الرموز (رمز لكل سطر)"
+            override val sequencerAnalyzeBtn = "تحليل العشوائية"
+            override val sequencerHint = "الصق عدة معرّفات جلسة أو رموز CSRF (رمز لكل سطر)."
+            override val intruderTemplateTitle = "قالب الطلب (استخدم §علامات§)"
+            override val intruderModeTitle = "وضع الهجوم"
+            override val intruderPayloadsLabel = "قائمة القيم 1 (قيمة لكل سطر)"
+            override val intruderPayloads2Label = "قائمة القيم 2 (Pitchfork / Cluster Bomb)"
+            override val intruderConcurrency = "التزامن"
+            override val intruderDelayMs = "التأخير (ms)"
+            override val intruderStartBtn = "بدء التشغيل"
+            override val intruderStopBtn = "إيقاف"
+            override val intruderExportCsv = "تصدير CSV"
+            override val intruderNoResults = "لا توجد نتائج بعد. تأكد أن الرابط الهدف ضمن النطاق قبل البدء."
+            override val findingsScanAll = "فحص كل السجل"
+            override val findingsEmptyTitle = "لا توجد نتائج سلبية"
+            override val findingsEmptySubtitle = "شغّل التحليل السلبي أو التقط حركة لاكتشاف مشاكل الترويسات والكوكيز و CORS."
+            override val matchReplaceTitle = "إضافة قاعدة مطابقة واستبدال"
+            override val matchReplaceName = "اسم القاعدة"
+            override val matchReplacePattern = "نمط البحث"
+            override val matchReplaceReplacement = "النص البديل"
+            override val matchReplaceRegex = "Regex"
+            override val matchReplacePreview = "معاينة مباشرة"
+            override val matchReplaceEmpty = "لا توجد قواعد مطابقة واستبدال بعد."
+            override val cookieDomainLabel = "النطاق"
+            override val cookieNameLabel = "الاسم"
+            override val cookieValueLabel = "القيمة"
+            override val cookieEmpty = "لا توجد ملفات تعريف ارتباط محفوظة."
+            override val sessionNameLabel = "اسم الجلسة"
+            override val sessionDescLabel = "الوصف"
+            override val sessionApplyActive = "تطبيق على المُكرِّر"
+            override val sessionEmpty = "لا توجد قوالب جلسات محفوظة بعد."
+            override val reportGenerateBtn = "توليد تقرير Markdown"
+            override val reportIncludeHistory = "تضمين عينة من سجل HTTP"
+            override val reportEmpty = "اضغط توليد لإنشاء تقرير جودة وأمن بصيغة Markdown."
+            override val exportProjectBtn = "تصدير المشروع JSON"
+            override val exportRulesBtn = "تصدير القواعد JSON"
+            override val importJsonLabel = "بيانات JSON"
+            override val importProjectBtn = "استيراد المشروع"
+            override val importRulesBtn = "استيراد القواعد"
+            override val pluginsNotice = "خطافات Kotlin داخلية فقط. يُمنع تحميل الشيفرات التنفيذية الخارجية (.dex/.jar/.so) على Android لأسباب أمنية."
+            override val pluginsLogsTitle = "سجل تنفيذ الإضافات"
+            override val pluginsNoLogs = "لم يتم تشغيل أي إضافة بعد."
+            override val toastProxySaved = "تم حفظ إعدادات الوكيل"
+            override val toastHistoryCleared = "تم مسح السجل"
+            override val toastCopiedToRepeater = "تم النسخ إلى تبويب جديد في المُكرِّر"
+            override val toastScopeRuleAdded = "تمت إضافة قاعدة النطاق"
+            override val toastRuleSaved = "تم حفظ القاعدة"
+            override val toastCookieSaved = "تم حفظ الكوكي"
+            override val toastSessionSaved = "تم حفظ قالب الجلسة"
+            override val toastCaRegenerated = "تمت إعادة توليد شهادة الجذر"
+            override val toastProjectSwitched = "تم تبديل المشروع"
+            override val toastNetworkRestored = "تمت استعادة الشبكة بنجاح"
+            override val toastNetworkRestoreFailed = "فشلت استعادة بعض إعدادات الشبكة"
+            override val toastInterceptEnabled = "الاعتراض مُفعَّل — إيقاف الطلبات مؤقتاً"
+            override val toastInterceptDisabled = "الاعتراض متوقف — تمرير الحركة"
+        }
 
         fun forCode(code: String): AppStrings = if (code.lowercase().startsWith("ar")) AR else EN
     }

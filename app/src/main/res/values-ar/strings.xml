@@ -3,7 +3,9 @@
     <string name="proxy_service_channel_name">خادم الوكيل</string>
     <string name="proxy_service_channel_desc">حالة وكيل تصحيح حركة HTTP/HTTPS المحلي</string>
     <string name="proxy_service_title">وكيل BurpDroid يعمل</string>
+    <string name="proxy_service_listening">يستمع على %1$s (محلي)</string>
     <string name="proxy_service_stop">إيقاف</string>
+    <string name="proxy_service_restore">استعادة الشبكة</string>
     <string name="nav_dashboard">الرئيسية</string>
     <string name="nav_traffic">الحركة</string>
     <string name="nav_repeater">المُكرِّر</string>

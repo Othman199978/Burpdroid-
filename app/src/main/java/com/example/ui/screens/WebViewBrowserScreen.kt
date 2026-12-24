@@ -21,6 +21,7 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,15 +33,21 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.AddModerator
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.PlayArrow
@@ -50,6 +57,7 @@ import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -60,6 +68,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -71,11 +80,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -86,8 +97,12 @@ import androidx.webkit.WebViewFeature
 import com.example.common.ScopeEngine
 import com.example.ui.MainNavDestination
 import com.example.ui.MainViewModel
+import com.example.ui.components.CodePanel
+import com.example.ui.components.MethodBadge
 import com.example.ui.components.PillTag
 import com.example.ui.components.ShareHelper
+import com.example.ui.components.StatusBadge
+import com.example.ui.components.SyntaxLanguage
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.AmberWarn
 import com.example.ui.theme.BorderSubtle
@@ -98,6 +113,7 @@ import com.example.ui.theme.EmeraldOk
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.MonoFontFamily
 import kotlinx.coroutines.launch
+import org.json.JSONTokener
 
 private const val HOME_URL = "about:burpdroid-home"
 
@@ -117,12 +133,13 @@ private data class JsAlertPrompt(
 /**
  * Full-featured integrated WebView browser wired directly to BurpDroid's local proxy engine.
  *
- * Fixes the prior black-screen bug by:
- * 1. Explicit MATCH_PARENT LayoutParams and opaque background.
- * 2. Rendering a real built-in BurpDroid Start Page immediately on launch (no blank initial surface).
- * 3. Attaching WebChromeClient (progress bar, title updates, JS alerts/confirms).
- * 4. Enabling JavaScript, DOM storage, third-party cookies, viewport scaling, and DownloadListener.
- * 5. Showing explicit network error cards with Retry and NEVER silently bypassing TLS errors.
+ * Supports two clean modes (Issue 8):
+ * - Mode A: Normal Browser View (real rendered webpage with JS/CSS/images/cookies/navigation).
+ * - Mode B: Raw Response View (syntax-highlighted HTTP headers/body captured by the proxy,
+ *   or honestly labeled DOM HTML snapshot fallback when no proxy record exists for the URL).
+ *
+ * The AndroidView(WebView) stays mounted at all times so toggling Mode A <-> Mode B preserves
+ * scroll position, DOM state, JavaScript state, cookies, and navigation history cleanly.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -134,6 +151,8 @@ fun WebViewBrowserToolScreen(vm: MainViewModel, onBack: () -> Unit) {
     val cfg by vm.proxyConfig.collectAsStateWithLifecycle()
     val proxyRunning by vm.proxyRunning.collectAsStateWithLifecycle()
     val history by vm.history.collectAsStateWithLifecycle()
+    val syntaxLight by vm.syntaxLightTheme.collectAsStateWithLifecycle()
+
     val capturedCount = remember(history) { history.count { it.source == "PROXY" } }
 
     var urlBar by remember { mutableStateOf(HOME_URL) }
@@ -143,21 +162,55 @@ fun WebViewBrowserToolScreen(vm: MainViewModel, onBack: () -> Unit) {
     var canGoBack by remember { mutableStateOf(false) }
     var canGoForward by remember { mutableStateOf(false) }
     var proxyOverrideActive by remember { mutableStateOf(false) }
-    var proxyOverrideStatus by remember { mutableStateOf("Initializing ProxyController…") }
+    var proxyOverrideStatus by remember { mutableStateOf(if (s.isRtl) "تهيئة وكيل المتصفح…" else "Initializing ProxyController…") }
     var lastErrorText by remember { mutableStateOf<String?>(null) }
     var lastErrorUrl by remember { mutableStateOf<String?>(null) }
     var pendingSsl by remember { mutableStateOf<PendingSslPrompt?>(null) }
     var pendingJs by remember { mutableStateOf<JsAlertPrompt?>(null) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
 
+    // Mode A (rendered) vs Mode B (raw response viewer)
+    var rawMode by remember { mutableStateOf(false) }
+    var domSnapshot by remember { mutableStateOf("") }
+
+    val matchingHistory = remember(history, urlBar) {
+        val target = urlBar.trim().trimEnd('/')
+        if (target.isEmpty() || target == HOME_URL) null
+        else {
+            history.firstOrNull { it.url.trimEnd('/') == target }
+                ?: history.firstOrNull {
+                    val clean = it.url.substringBefore('#').substringBefore('?').trimEnd('/')
+                    clean == target.substringBefore('#').substringBefore('?')
+                }
+        }
+    }
+
     val homeHtml = remember(cfg.bindHost, cfg.port, proxyRunning, s.languageCode) {
         buildBrowserHomeHtml(cfg.bindHost, cfg.port, proxyRunning, s.isRtl)
+    }
+
+    fun captureDomSnapshot() {
+        val wv = webViewRef ?: return
+        try {
+            wv.evaluateJavascript("document.documentElement ? document.documentElement.outerHTML : ''") { rawJson ->
+                val decoded = try {
+                    if (rawJson.isNullOrBlank() || rawJson == "null") ""
+                    else JSONTokener(rawJson).nextValue()?.toString().orEmpty()
+                } catch (_: Exception) {
+                    rawJson.orEmpty()
+                }
+                domSnapshot = decoded
+            }
+        } catch (_: Exception) {
+            domSnapshot = ""
+        }
     }
 
     fun navigateToInput(rawInput: String) {
         val wv = webViewRef ?: return
         val trimmed = rawInput.trim()
         lastErrorText = null
+        rawMode = false
         if (trimmed.isEmpty() || trimmed == HOME_URL) {
             urlBar = HOME_URL
             wv.loadDataWithBaseURL(HOME_URL, homeHtml, "text/html", "UTF-8", null)
@@ -173,16 +226,19 @@ fun WebViewBrowserToolScreen(vm: MainViewModel, onBack: () -> Unit) {
     }
 
     BackHandler {
-        val wv = webViewRef
-        if (wv != null && wv.canGoBack()) {
-            wv.goBack()
+        if (rawMode) {
+            rawMode = false
         } else {
-            onBack()
+            val wv = webViewRef
+            if (wv != null && wv.canGoBack()) {
+                wv.goBack()
+            } else {
+                onBack()
+            }
         }
     }
 
-    // Apply or clear ProxyController override strictly tied to proxyRunning & config
-    DisposableEffect(cfg.bindHost, cfg.port, proxyRunning) {
+    DisposableEffect(cfg.bindHost, cfg.port, proxyRunning, s.browserProxyOff) {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
             if (proxyRunning) {
                 try {
@@ -218,7 +274,7 @@ fun WebViewBrowserToolScreen(vm: MainViewModel, onBack: () -> Unit) {
             }
         } else {
             proxyOverrideActive = false
-            proxyOverrideStatus = "PROXY_OVERRIDE unsupported"
+            proxyOverrideStatus = if (s.isRtl) "ميزة PROXY_OVERRIDE غير مدعومة" else "PROXY_OVERRIDE unsupported"
         }
         onDispose {
             if (WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
@@ -267,7 +323,8 @@ fun WebViewBrowserToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                         fontFamily = MonoFontFamily,
                         fontSize = 10.sp,
                         color = CyberCyan,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                     )
                 }
                 IconButton(
@@ -284,7 +341,7 @@ fun WebViewBrowserToolScreen(vm: MainViewModel, onBack: () -> Unit) {
             }
         )
 
-        // Address Bar + Navigation Controls
+        // Address Bar + Scrollable Navigation & Mode Toggle Toolbar
         Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
                 Row(
@@ -292,92 +349,136 @@ fun WebViewBrowserToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    OutlinedTextField(
-                        value = urlBar,
-                        onValueChange = { urlBar = it },
-                        singleLine = true,
-                        textStyle = MonoCodeStyle.copy(fontSize = 12.sp),
-                        leadingIcon = {
-                            val isHttps = urlBar.startsWith("https://", true)
-                            Icon(
-                                imageVector = if (isHttps) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
-                                contentDescription = if (isHttps) "HTTPS" else "HTTP",
-                                tint = if (isHttps) EmeraldOk else AmberWarn,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        },
-                        placeholder = { Text("https://example.com or http://127.0.0.1:8080") },
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Uri,
-                            imeAction = ImeAction.Go
-                        ),
-                        keyboardActions = KeyboardActions(onGo = { navigateToInput(urlBar) }),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("webview_url_input")
-                    )
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        OutlinedTextField(
+                            value = urlBar,
+                            onValueChange = { urlBar = it },
+                            singleLine = true,
+                            textStyle = MonoCodeStyle.copy(fontSize = 12.sp),
+                            leadingIcon = {
+                                val isHttps = urlBar.startsWith("https://", true)
+                                Icon(
+                                    imageVector = if (isHttps) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+                                    contentDescription = if (isHttps) "HTTPS" else "HTTP",
+                                    tint = if (isHttps) EmeraldOk else AmberWarn,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            placeholder = { Text("https://example.com") },
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Uri,
+                                imeAction = ImeAction.Go
+                            ),
+                            keyboardActions = KeyboardActions(onGo = { navigateToInput(urlBar) }),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("webview_url_input")
+                        )
+                    }
                     IconButton(
                         onClick = { navigateToInput(urlBar) },
                         modifier = Modifier.testTag("webview_go_button")
                     ) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = "Go", tint = BurpOrange)
+                        Icon(
+                            Icons.AutoMirrored.Outlined.ArrowForward,
+                            contentDescription = s.browserGo,
+                            tint = BurpOrange
+                        )
                     }
                 }
+
+                // Horizontally scrollable browser toolbar (prevents crowded/clipped controls on phones)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(top = 4.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(
-                            onClick = { webViewRef?.goBack() },
-                            enabled = canGoBack,
-                            modifier = Modifier.testTag("browser_back_button")
-                        ) {
-                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = s.back)
-                        }
-                        IconButton(
-                            onClick = { webViewRef?.goForward() },
-                            enabled = canGoForward,
-                            modifier = Modifier.testTag("browser_forward_button")
-                        ) {
-                            Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = "Forward")
-                        }
-                        IconButton(
-                            onClick = {
-                                if (isLoading) webViewRef?.stopLoading()
-                                else {
-                                    lastErrorText = null
-                                    if (urlBar == HOME_URL) navigateToInput(HOME_URL)
-                                    else webViewRef?.reload()
-                                }
-                            },
-                            modifier = Modifier.testTag("browser_reload_stop_button")
-                        ) {
-                            Icon(
-                                imageVector = if (isLoading) Icons.Outlined.Close else Icons.Outlined.Refresh,
-                                contentDescription = if (isLoading) s.stop else "Reload"
-                            )
-                        }
-                        IconButton(
-                            onClick = { navigateToInput(HOME_URL) },
-                            modifier = Modifier.testTag("browser_home_button")
-                        ) {
-                            Icon(Icons.Outlined.Home, contentDescription = "Home")
-                        }
+                    IconButton(
+                        onClick = {
+                            rawMode = false
+                            webViewRef?.goBack()
+                        },
+                        enabled = canGoBack,
+                        modifier = Modifier.testTag("browser_back_button")
+                    ) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = s.back)
                     }
+                    IconButton(
+                        onClick = {
+                            rawMode = false
+                            webViewRef?.goForward()
+                        },
+                        enabled = canGoForward,
+                        modifier = Modifier.testTag("browser_forward_button")
+                    ) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = s.forward)
+                    }
+                    IconButton(
+                        onClick = {
+                            if (isLoading) webViewRef?.stopLoading()
+                            else {
+                                lastErrorText = null
+                                if (urlBar == HOME_URL) navigateToInput(HOME_URL)
+                                else webViewRef?.reload()
+                            }
+                        },
+                        modifier = Modifier.testTag("browser_reload_stop_button")
+                    ) {
+                        Icon(
+                            imageVector = if (isLoading) Icons.Outlined.Close else Icons.Outlined.Refresh,
+                            contentDescription = if (isLoading) s.stop else s.browserReload
+                        )
+                    }
+                    IconButton(
+                        onClick = { navigateToInput(HOME_URL) },
+                        modifier = Modifier.testTag("browser_home_button")
+                    ) {
+                        Icon(Icons.Outlined.Home, contentDescription = s.browserHome)
+                    }
+
+                    Spacer(modifier = Modifier.width(6.dp))
+
+                    // Prominent Mode A (Normal Browser View) / Mode B (Raw Response View) toggle
+                    FilterChip(
+                        selected = !rawMode,
+                        onClick = { rawMode = false },
+                        leadingIcon = {
+                            Icon(Icons.Outlined.Language, contentDescription = null, modifier = Modifier.size(16.dp))
+                        },
+                        label = { Text(s.browserModeRendered, maxLines = 1) },
+                        modifier = Modifier.testTag("browser_mode_rendered_chip")
+                    )
+                    FilterChip(
+                        selected = rawMode,
+                        onClick = {
+                            rawMode = true
+                            if (matchingHistory == null) captureDomSnapshot()
+                        },
+                        leadingIcon = {
+                            Icon(Icons.Outlined.Code, contentDescription = null, modifier = Modifier.size(16.dp))
+                        },
+                        label = { Text(s.browserModeRaw, maxLines = 1) },
+                        modifier = Modifier.testTag("browser_mode_raw_chip")
+                    )
+
+                    Spacer(modifier = Modifier.width(6.dp))
 
                     if (!proxyRunning) {
                         OutlinedButton(
                             onClick = { vm.toggleProxy() },
-                            modifier = Modifier.testTag("browser_start_proxy_btn")
+                            modifier = Modifier.height(40.dp).testTag("browser_start_proxy_btn")
                         ) {
                             Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp), tint = BurpOrange)
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(s.browserStartProxy, fontSize = 11.sp, color = BurpOrange)
+                            Text(s.browserStartProxy, fontSize = 11.sp, color = BurpOrange, maxLines = 1)
                         }
                     } else {
-                        PillTag(text = "PROXY ${cfg.bindHost}:${cfg.port}", color = EmeraldOk)
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            PillTag(text = "PROXY ${cfg.bindHost}:${cfg.port}", color = EmeraldOk)
+                        }
                     }
                 }
             }
@@ -391,7 +492,7 @@ fun WebViewBrowserToolScreen(vm: MainViewModel, onBack: () -> Unit) {
             )
         }
 
-        // Main WebView Container
+        // Main container keeping WebView MOUNTED at all times so toggling Raw <-> Browser preserves state
         Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
             AndroidView(
                 modifier = Modifier.fillMaxSize().testTag("browser_webview"),
@@ -488,6 +589,7 @@ fun WebViewBrowserToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                                 canGoBack = view?.canGoBack() == true
                                 canGoForward = view?.canGoForward() == true
                                 CookieManager.getInstance().flush()
+                                if (rawMode && matchingHistory == null) captureDomSnapshot()
                             }
 
                             override fun onReceivedError(
@@ -527,8 +629,177 @@ fun WebViewBrowserToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                 }
             )
 
-            // Network Error Overlay
-            if (lastErrorText != null) {
+            // Mode B: Raw Response View Overlay (preserves underlying WebView state completely!)
+            if (rawMode) {
+                Surface(
+                    color = MaterialTheme.colorScheme.background,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("browser_raw_response_overlay")
+                ) {
+                    val rec = matchingHistory
+                    val rawHeadersText = rec?.responseHeaders.orEmpty()
+                    val rawBodyText = when {
+                        rec != null -> rec.responseBody
+                        domSnapshot.isNotBlank() -> domSnapshot
+                        else -> ""
+                    }
+                    val sourceBadge = when {
+                        rec != null -> s.browserRawFromProxy
+                        domSnapshot.isNotBlank() -> s.browserRawFromDom
+                        else -> s.browserRawEmpty
+                    }
+                    val sourceColor = if (rec != null) EmeraldOk else AmberWarn
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, sourceColor.copy(alpha = 0.45f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = s.browserRawSourceTitle,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    if (rec != null) {
+                                        MethodBadge(rec.method)
+                                        StatusBadge(rec.statusCode)
+                                    }
+                                }
+                                PillTag(sourceBadge, sourceColor)
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                    Text(
+                                        text = urlBar,
+                                        fontFamily = MonoFontFamily,
+                                        fontSize = 11.sp,
+                                        color = CyberCyan,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = { rawMode = false },
+                                        modifier = Modifier.height(48.dp)
+                                    ) {
+                                        Icon(Icons.Outlined.Language, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(s.browserModeRendered, maxLines = 1)
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            if (rec != null) {
+                                                val full = buildString {
+                                                    appendLine("HTTP/1.1 ${rec.statusCode}")
+                                                    if (rawHeadersText.isNotBlank()) appendLine(rawHeadersText)
+                                                    appendLine()
+                                                    append(rawBodyText)
+                                                }
+                                                ShareHelper.copyToClipboard(context, s.browserRawSourceTitle, full)
+                                            } else {
+                                                ShareHelper.copyToClipboard(context, s.browserRawSourceTitle, rawBodyText)
+                                            }
+                                        },
+                                        enabled = rawBodyText.isNotBlank() || rawHeadersText.isNotBlank(),
+                                        modifier = Modifier.height(48.dp)
+                                    ) {
+                                        Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(s.copy, maxLines = 1)
+                                    }
+                                    if (rec != null) {
+                                        Button(
+                                            onClick = { vm.sendToRepeater(rec) },
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = BurpOrange,
+                                                contentColor = Color(0xFF1A0900)
+                                            ),
+                                            modifier = Modifier.height(48.dp)
+                                        ) {
+                                            Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(s.sendToRepeater, fontWeight = FontWeight.Bold, maxLines = 1)
+                                        }
+                                    } else {
+                                        OutlinedButton(
+                                            onClick = { captureDomSnapshot() },
+                                            modifier = Modifier.height(48.dp)
+                                        ) {
+                                            Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(s.refresh, maxLines = 1)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (rec != null && rawHeadersText.isNotBlank()) {
+                            Text(s.headersLabel, style = MaterialTheme.typography.titleSmall, color = CyberCyan)
+                            CodePanel(
+                                text = "HTTP/1.1 ${rec.statusCode}\n$rawHeadersText",
+                                language = SyntaxLanguage.HTTP,
+                                showToolbar = true,
+                                showLineNumbers = false,
+                                defaultLightTheme = syntaxLight,
+                                copyLabel = s.headersLabel
+                            )
+                        }
+
+                        if (rawBodyText.isNotBlank()) {
+                            Text(s.bodyLabel, style = MaterialTheme.typography.titleSmall, color = BurpOrange)
+                            CodePanel(
+                                text = rawBodyText,
+                                language = SyntaxLanguage.AUTO,
+                                contentType = rec?.mimeType.orEmpty().ifBlank { if (rec == null) "text/html" else "" },
+                                showToolbar = true,
+                                showLineNumbers = true,
+                                defaultLightTheme = syntaxLight,
+                                copyLabel = s.bodyLabel
+                            )
+                        } else {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surface,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, BorderSubtle),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = s.browserRawEmpty,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Network Error Overlay (shown only in Mode A)
+            if (!rawMode && lastErrorText != null) {
                 Surface(
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
                     shape = MaterialTheme.shapes.large,
@@ -547,7 +818,16 @@ fun WebViewBrowserToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                         Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = CoralRed, modifier = Modifier.size(34.dp))
                         Text(s.browserErrorTitle, style = MaterialTheme.typography.titleMedium, color = CoralRed)
                         if (!lastErrorUrl.isNullOrBlank()) {
-                            Text(lastErrorUrl!!, fontFamily = MonoFontFamily, fontSize = 11.sp, color = CyberCyan, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Text(
+                                    lastErrorUrl!!,
+                                    fontFamily = MonoFontFamily,
+                                    fontSize = 11.sp,
+                                    color = CyberCyan,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                         Text(lastErrorText!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -565,7 +845,7 @@ fun WebViewBrowserToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                                 lastErrorText = null
                                 navigateToInput(HOME_URL)
                             }) {
-                                Text("Home")
+                                Text(s.browserHome)
                             }
                         }
                     }
@@ -577,11 +857,11 @@ fun WebViewBrowserToolScreen(vm: MainViewModel, onBack: () -> Unit) {
     // Explicit SSL Error Dialog (never silent bypass)
     pendingSsl?.let { prompt ->
         val errLabel = when (prompt.primaryError) {
-            SslError.SSL_UNTRUSTED -> "SSL_UNTRUSTED (CA not trusted by system/user store)"
-            SslError.SSL_EXPIRED -> "SSL_EXPIRED (Certificate expired)"
-            SslError.SSL_IDMISMATCH -> "SSL_IDMISMATCH (Hostname mismatch)"
-            SslError.SSL_NOTYETVALID -> "SSL_NOTYETVALID (Not yet valid)"
-            SslError.SSL_DATE_INVALID -> "SSL_DATE_INVALID (Invalid date)"
+            SslError.SSL_UNTRUSTED -> "SSL_UNTRUSTED"
+            SslError.SSL_EXPIRED -> "SSL_EXPIRED"
+            SslError.SSL_IDMISMATCH -> "SSL_IDMISMATCH"
+            SslError.SSL_NOTYETVALID -> "SSL_NOTYETVALID"
+            SslError.SSL_DATE_INVALID -> "SSL_DATE_INVALID"
             else -> "TLS_ERROR (${prompt.primaryError})"
         }
         AlertDialog(
@@ -593,10 +873,19 @@ fun WebViewBrowserToolScreen(vm: MainViewModel, onBack: () -> Unit) {
             title = { Text(s.browserSslTitle) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(prompt.url, fontFamily = MonoFontFamily, fontSize = 11.sp, color = CyberCyan)
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Text(prompt.url, fontFamily = MonoFontFamily, fontSize = 11.sp, color = CyberCyan)
+                    }
                     PillTag(errLabel, CoralRed)
                     if (prompt.issuer.isNotBlank()) {
-                        Text("Issuer: ${prompt.issuer}", fontFamily = MonoFontFamily, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Text(
+                                "Issuer: ${prompt.issuer}",
+                                fontFamily = MonoFontFamily,
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(s.browserSslWarning, style = MaterialTheme.typography.bodySmall)
@@ -614,7 +903,10 @@ fun WebViewBrowserToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                 }
             },
             dismissButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     TextButton(onClick = {
                         scope.launch {
                             val pem = vm.getCaPem()
@@ -623,7 +915,7 @@ fun WebViewBrowserToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                     }) {
                         Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(s.exportPem)
+                        Text(s.exportPem, maxLines = 1)
                     }
                     Button(
                         onClick = {
@@ -633,7 +925,7 @@ fun WebViewBrowserToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                         colors = ButtonDefaults.buttonColors(containerColor = EmeraldOk, contentColor = Color(0xFF002116)),
                         modifier = Modifier.testTag("ssl_cancel_safe_btn")
                     ) {
-                        Text(s.browserSslCancel, fontWeight = FontWeight.Bold)
+                        Text(s.browserSslCancel, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
             }
@@ -654,7 +946,7 @@ fun WebViewBrowserToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                     prompt.result.confirm()
                     pendingJs = null
                 }) {
-                    Text("OK")
+                    Text(if (s.isRtl) "موافق" else "OK")
                 }
             },
             dismissButton = if (prompt.isConfirm) {

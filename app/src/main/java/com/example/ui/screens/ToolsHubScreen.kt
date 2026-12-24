@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Analytics
+import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.automirrored.outlined.CompareArrows
 import androidx.compose.material.icons.outlined.Cookie
@@ -71,13 +72,14 @@ private data class ToolEntry(
 @Composable
 fun ToolsRouterScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val activeTool by vm.currentTool.collectAsStateWithLifecycle()
-    val back = { vm.closeTool() }
+    val back: () -> Unit = { vm.closeTool() }
 
     Box(modifier = modifier.fillMaxSize()) {
         when (activeTool) {
             ToolScreen.HUB -> ToolsHubGrid(vm)
             ToolScreen.SETTINGS -> SettingsScreen(vm, back)
             ToolScreen.WEBVIEW_BROWSER -> WebViewBrowserToolScreen(vm, back)
+            ToolScreen.APP_INTERCEPTION -> AppInterceptionScreen(vm, back)
             ToolScreen.QUETTA_EXTENSION -> QuettaExtensionScreen(vm, back)
             ToolScreen.ROOT_FEATURES -> RootToolsScreen(vm, back)
             ToolScreen.INTRUDER -> IntruderToolScreen(vm, back)
@@ -106,7 +108,7 @@ fun ToolTopBar(title: String, subtitle: String = "", onBack: () -> Unit, trailin
                 .padding(horizontal = 6.dp, vertical = 6.dp)
         ) {
             IconButton(onClick = onBack, modifier = Modifier.testTag("tool_back_button")) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Navigate back")
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = LocalAppStrings.current.back)
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -124,6 +126,7 @@ private fun ToolsHubGrid(vm: MainViewModel) {
     val s = LocalAppStrings.current
     val activeTools = listOf(
         ToolEntry(ToolScreen.WEBVIEW_BROWSER, s.toolBrowserTitle, s.toolBrowserSub, Icons.Outlined.Language, CyberCyan),
+        ToolEntry(ToolScreen.APP_INTERCEPTION, s.toolAppInterceptTitle, s.toolAppInterceptSub, Icons.Outlined.Apps, BurpOrange),
         ToolEntry(ToolScreen.QUETTA_EXTENSION, s.toolQuettaTitle, s.toolQuettaSub, Icons.Outlined.Extension, BurpOrange),
         ToolEntry(ToolScreen.ROOT_FEATURES, s.toolRootTitle, s.toolRootSub, Icons.Outlined.AdminPanelSettings, CoralRed),
         ToolEntry(ToolScreen.INTRUDER, s.toolIntruderTitle, s.toolIntruderSub, Icons.Outlined.Tune, AmberWarn),

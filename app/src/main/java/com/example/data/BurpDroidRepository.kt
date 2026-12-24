@@ -108,8 +108,38 @@ class BurpDroidRepository(
         }
     }
 
+    private val recentHistorySignatures = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
     suspend fun addHistory(entity: HttpHistoryEntity): Long =
         db.historyDao().insert(entity.copy(projectId = activeProjectId.value))
+
+    /**
+     * Suppresses duplicate records when the same exchange is observed by both the
+     * local proxy AND the Quetta extension within [windowMs] milliseconds.
+     * Returns the inserted row ID, or -1L if suppressed as duplicate.
+     */
+    suspend fun addHistoryIfNotDuplicate(
+        entity: HttpHistoryEntity,
+        windowMs: Long = 1_500L
+    ): Long {
+        val now = System.currentTimeMillis()
+        val key = "${entity.method.uppercase()}|${entity.url}|${entity.statusCode}"
+        val prev = recentHistorySignatures[key]
+        if (prev != null && (now - prev) < windowMs) {
+            return -1L
+        }
+        recentHistorySignatures[key] = now
+        if (recentHistorySignatures.size > 400) {
+            val cutoff = now - (windowMs * 4)
+            recentHistorySignatures.entries.removeIf { it.value < cutoff }
+        }
+        return addHistory(entity)
+    }
+
+    fun recordHistorySignature(method: String, url: String, statusCode: Int) {
+        val key = "${method.uppercase()}|$url|$statusCode"
+        recentHistorySignatures[key] = System.currentTimeMillis()
+    }
 
     suspend fun deleteHistory(id: Long) = db.historyDao().deleteById(id)
 
@@ -266,6 +296,9 @@ class BurpDroidRepository(
                         put("durationMs", h.durationMs)
                         put("inScope", h.inScope)
                         put("source", h.source)
+                        put("resourceCategory", h.resourceCategory)
+                        put("mimeType", h.mimeType)
+                        put("sourceApp", h.sourceApp)
                         put("timestamp", h.timestamp)
                     })
                 }
@@ -415,6 +448,9 @@ class BurpDroidRepository(
                     durationMs = o["durationMs"]?.jsonPrimitive?.longOrNull ?: 0,
                     inScope = o["inScope"]?.jsonPrimitive?.booleanOrNull ?: false,
                     source = o["source"]?.jsonPrimitive?.contentOrNull ?: "IMPORT",
+                    resourceCategory = o["resourceCategory"]?.jsonPrimitive?.contentOrNull ?: "OTHER",
+                    mimeType = o["mimeType"]?.jsonPrimitive?.contentOrNull ?: "",
+                    sourceApp = o["sourceApp"]?.jsonPrimitive?.contentOrNull ?: "",
                     timestamp = o["timestamp"]?.jsonPrimitive?.longOrNull ?: System.currentTimeMillis()
                 )
             )

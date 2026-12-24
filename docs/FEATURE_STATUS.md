@@ -1,40 +1,48 @@
 # BurpDroid Feature Status (Honest Contract)
 
-Every status below reflects what is **actually implemented and compiled** in this repository.
+Every status below reflects what is **actually implemented, compiled, and unit-tested** in this repository.
+
+## Phase 3 Critical Improvement & Bug Fix Release (Issues 1–10)
+
+| Issue | Improvement | Status | Root Cause / Technical Details |
+|---|---|---|---|
+| **1** | Complete Arabic (RTL) & English (LTR) Localization | **DONE** | Converted `AppStrings` to a zero-arg Kotlin `interface` with `EN`/`AR` objects (fixing a real JVM `ClassFormatError` caused by >255 constructor parameters in the earlier `data class`). Audited and localized all screens, dialogs, toolbars, notifications, filters, and empty states. Technical identifiers (methods, URLs, headers, code) are explicitly wrapped in `LayoutDirection.Ltr`. |
+| **2** | Professional Burp Suite-Inspired Dark UI | **DONE** | Added persistent `GlobalWorkbenchBar` with proxy status dot, endpoint, global Intercept ON/OFF toggle, queue count shortcut, and Emergency Restore button. Consistent borders, badges, spacing, 48.dp touch targets, upgraded editors/history views. |
+| **3** | Real Burp Suite-Style Interception Engine | **DONE** | Intercept ON pauses matching requests for editing **method, URL, path, query, headers, and body**, with **Forward**, **Drop**, and **Send to Repeater** actions (`InterceptManager.repeaterHandoffs`). Intercept OFF releases paused items and passes traffic through while keeping proxy & history active. |
+| **4** | CRITICAL Network Restoration Bug | **DONE** | **Root causes found:** `applySystemProxy()` overwrote `settings put global http_proxy` without backing up the previous value; `iptables` rules used loose `OUTPUT` appends tracked only in memory; `ProxyForegroundService` did not clean up on stop/task-remove/destroy. **Fix:** Persisted previous/applied proxy & active rule markers in `AppPreferences` (`.commit()`), isolated UID rules inside `BURPDROID_NAT` (never running `iptables -F OUTPUT`), wired safe cleanup into `ACTION_STOP`/`onTaskRemoved()`/`onDestroy()`, added one-tap **Emergency Network Restoration** reporting per-step errors, and added `service.sh` boot cleanup guard to Magisk module `v1.1.0`. *(OS limit disclosed: Android never runs app code during package uninstall.)* |
+| **5** | Correct HTTP History & Resource Categories | **DONE** | Added `ResourceClassifier` (`DOCUMENT`, `API_XHR`, `SCRIPT`, `STYLESHEET`, `IMAGE`, `FAVICON`, `FONT`, `MEDIA`, `OTHER`), Room v2 `MIGRATION_1_2` (`resourceCategory`, `mimeType`, `sourceApp`), 1.5s duplicate suppression on `/__burpdroid/ingest`, and filters for search, method, status class, category, MIME, **Hide Static**, and **Show All**. |
+| **6** | Navigation Back Stack & Responsive Toolbars | **DONE** | Full `NavEntry` back stack in `MainViewModel` (`popBack()` returns to the immediately previous screen/tool), `BackHandler` integration, `SaveableStateHolder`, preserved scroll positions/tabs/filters/selected history item, and `horizontalScroll` on toolbars/chip rows so controls never compress or clip. |
+| **7** | Multi-Language Syntax Highlighting | **DONE** | Pure-Compose `SyntaxHighlighter` & `SyntaxHighlightVisualTransformation` (`OffsetMapping.Identity`) supporting `AUTO`, `HTTP`, `HTML`, `XML`, `JSON`, `JAVASCRIPT`, `CSS`, `PLAIN` with **Dark & Light** palettes, strings (single/double/backtick), comments, tags, attributes, keywords, numbers, HTTP verbs/status/headers, line numbers, wrap, and copy. |
+| **8** | Integrated Browser: Mode A & Mode B | **DONE** | Prominent top toggle between **Browser View** (rendered WebView) and **Raw Response** (syntax-highlighted proxy-captured HTTP headers/body, or honestly labeled DOM HTML snapshot fallback). `AndroidView(WebView)` remains mounted so switching modes preserves scroll position, JS state, cookies, and DOM. |
+| **9** | Per-App Interception (Names + Real Icons) | **DONE** | New `AppInterceptionScreen` loads launchable apps with real `Drawable` icons rendered as bitmaps, sorts browsers first, supports search & Browsers filter, persists toggles across restarts, applies UID rules inside `BURPDROID_NAT` (root required; non-root fallback clearly explained), and resolves `sourceApp` via `/proc/net/tcp{,6}`. |
+| **10** | Unified Proxy & Interception Architecture | **DONE** | One shared `ProxyServer` + `InterceptManager` + `BurpDroidRepository` pipeline handling embedded WebView, selected external apps (via root `BURPDROID_NAT`), and Quetta extension ingest with dedup, correlation, and `sourceApp` tagging. |
+
+## Core P0 / P1 / P2 Matrix
 
 | # | Priority | Feature | Status | Notes |
 |---|----------|---------|--------|-------|
-| 1 | P0 | Local HTTP/HTTPS Proxy (`127.0.0.1:8080`) | **DONE** | HTTP/1.1 + CONNECT dynamic TLS via BouncyCastle Root CA & per-host SAN leaf certs, Keep-Alive, chunked/GZIP/Deflate/Brotli inspection decoding, upstream HTTP/SOCKS5 proxy chaining. Preserves original wire bytes unless edited. |
-| 2 | P0 | Request/Response Intercept | **DONE** | `InterceptManager` pauses in-flight messages via `CompletableDeferred`. Optional URL regex, method, content-type, and in-scope filters. Header/body edit + Forward / Drop / Forward All / Drop All. |
-| 3 | P0 | History Log (Room) | **DONE** | Full request/response persisted per project namespace. Search, method/scope filter, Raw / Pretty / Hex views, cross-tool send to Repeater/Intruder/Comparer. |
-| 4 | P0 | Request Replay (Repeater) | **DONE** | Multi-tab immutable copy editor. Method, URL, headers, query params, body, Session preset applicator. Real OkHttp 4.12 + Brotli. Strict Target Scope enforcement. |
-| 5 | P0 | Decoder (Offline) | **DONE** | URL, Base64, Base64URL, Hex, HTML, Unicode encode/decode + JWT decode + Smart Decode suggestions. Fixed hex regex bug verified by unit tests. |
-| 6 | P0 | Target Scope | **DONE** | Wildcard include/exclude patterns (`*`, `?`, `*.domain`, `host:port`, `re:` regex). Default-deny. Exclude wins. Persisted in Room + live URL tester + `audit_logs` on refusals. |
-| 7 | P0 | Dashboard + Settings + FGS | **DONE** | Live proxy hero card, KPI metrics, CA PEM export/regenerate, `POST_NOTIFICATIONS` request, Android 14 `foregroundServiceType="specialUse"` service, upstream proxy & timeout settings. |
-| 8 | P1 | Integrated WebView Browser | **DONE** | Fixed black-screen issue. Full WebView routed via `androidx.webkit.ProxyController` (`PROXY_OVERRIDE`) with built-in start page, address bar, back/forward/reload/stop/home, progress bar, JS + DOM storage + cookies + downloads (`DownloadManager`), real error overlay, and explicit SSL error dialog (never silent bypass). |
-| 9 | P1 | Site Map | **DONE** | Auto-discovered host/scheme/path tree view with methods, status badge, and count derived reactively from Room history. |
-| 10 | P1 | Match & Replace | **DONE** | Ordered literal/regex rules for request/response header/body with URL/method/content-type conditions, priority reorder, live preview, hit log, JSON export/import. |
-| 11 | P1 | Cookie Editor | **DONE** | Per-domain cookie CRUD persisted in Room with `Secure`, `HttpOnly`, and `SameSite` flags display. |
-| 12 | P1 | Session Manager | **DONE** | Named header + cookie presets persisted in Room and one-tap apply to active Repeater tab. |
-| 13 | P1 | JWT Inspector | **DONE** | Offline header/payload pretty JSON, known claim docs, expiry status/countdown, `alg: none` & missing `exp` warnings. |
-| 14 | P1 | Comparer | **DONE** | LCS line diff + inline minimal character diff with added/removed/modified counts and color coding. |
-| 15 | P1 | Passive Header & Cookie Analyzer | **DONE** | Zero new requests. Detects missing HSTS/CSP/XCTO/XFO/Referrer/Permissions headers, missing cookie flags, version banners, CORS wildcard (+ creds), verbose error traces. |
-| 16 | P1 | Wordlist Replay (Intruder) | **DONE** | User-supplied payload wordlist(s), `§...§` markers, 4 modes (Single, Same All, Parallel, Cartesian), concurrency, rate limit, Stop, filterable results table, CSV export, strict scope check. |
-| 17 | P1 | Export / Import JSON | **DONE** | Full project JSON export/import (scope, rules, sessions, findings, history) + Match & Replace rules JSON export/import. |
-| 18 | P2 | Sequencer | **DONE** | Shannon entropy (bits/char & total bits), duplicate detection, bit balance ratio, charset flags, Canvas character frequency bar chart. |
-| 19 | P2 | API Request Builder | **PARTIAL** | Integrated into Repeater via Method dropdown, URL, Headers, Body, and Query Params editor + Pretty JSON response viewer. Dedicated standalone API Builder screen not split out separately. |
-| 20 | P2 | OpenAPI / Postman Import | **DONE** | Parses OpenAPI 3.x / Swagger 2.x and Postman v2.1 JSON into pre-filled Repeater tabs (accessible from Repeater import button). |
-| 21 | P2 | WebSocket Tunnel Logging | **DONE** | RFC 6455 frame relay parser inside `ProxyServer` logs opcode, direction (`CLIENT→SERVER` / `SERVER→CLIENT`), size, and payload preview to the WS tab. |
-| 22 | P2 | Report Generator | **DONE** | Generates Markdown QA report from passive findings + selected history items and shares via `FileProvider`. |
-| 23 | P2 | Project Manager | **DONE** | Named Room project namespaces: create, switch, and delete inside Settings. |
-| 24 | P2 | Plugin Interface | **DONE** | In-process `BurpDroidPlugin` interface (`onRequest` / `onResponse`) with 2 built-in toggleable plugins and hook log. No external dynamic code loading (`.dex`/`.jar`/`.so`) per Android Play policy. |
-| 25 | P1 | Arabic & English i18n + RTL | **DONE** | Full EN/AR `AppStrings` + `res/values-ar/strings.xml`, live `LocalLayoutDirection` RTL/LTR switching, persistent selector in Settings, device locale auto-detect on first launch. |
-| 26 | P1 | Quetta Extension (`burpdroid.crx`) | **DONE** | Spec-compliant signed CRX3 (RSA-2048 `SHA256withRSA` + Protobuf2 header) + unpacked MV3 `.zip`. Connects to loopback-only `/__burpdroid/{status,ingest,intercept/toggle}` endpoints in `ProxyServer`, persists real captures into Room HTTP History (`source = QUETTA_EXT`). Pre-built at `extension/burpdroid.crx`. |
-| 27 | P1 | Magisk Root Integration | **DONE** | Real `su`/Magisk detection, explicit root prompt, global HTTP proxy apply/clear, per-app `iptables -t nat` UID redirect (with rule tracking & cleanup), Android 14+ Conscrypt APEX-aware temp CA tmpfs mount, flashable Magisk CA module `.zip` export, one-tap Restore All, and live command log. Strictly sanitized shell inputs. |
+| 1 | P0 | Local HTTP/HTTPS Proxy (`127.0.0.1:8080`) | **DONE** | HTTP/1.1 + CONNECT dynamic TLS via BouncyCastle Root CA & per-host SAN leaf certs, Keep-Alive, chunked/GZIP/Deflate/Brotli decoding, upstream HTTP/SOCKS5 proxy chaining. |
+| 2 | P0 | Request/Response Intercept | **DONE** | Global ON/OFF toggle, URL/method/content-type/scope filters, edit method/URL/headers/body, Forward/Drop/Send to Repeater. |
+| 3 | P0 | History Log (Room v2) | **DONE** | Non-destructive `MIGRATION_1_2`, `resourceCategory`/`mimeType`/`sourceApp`, dedup window, Hide Static & Show All filters. |
+| 4 | P0 | Request Replay (Repeater) | **DONE** | Multi-tab immutable editor with live syntax highlighting, Query Params, Session presets, OkHttp 4.12 + Brotli, strict Target Scope check. |
+| 5 | P0 | Decoder (Offline) | **DONE** | URL, Base64, Base64URL, Hex, HTML, Unicode, JWT + Smart Decode + Chain button. |
+| 6 | P0 | Target Scope | **DONE** | Default-deny wildcard/exclude/regex rules persisted in Room + live tester + audit log. |
+| 7 | P0 | Dashboard + Settings + FGS | **DONE** | Global workbench bar, CA export/regenerate, syntax theme switcher, language selector, Emergency Restore, Android 14 `specialUse` FGS. |
+| 8 | P1 | Integrated WebView Browser | **DONE** | Mode A (rendered) + Mode B (Raw Response overlay keeping WebView mounted), ProxyController, JS/cookies/DOM/downloads, explicit SSL error dialog. |
+| 9 | P1 | Per-App Interception | **DONE** | Installed apps with real icons, browser filter, persistent selection, isolated `BURPDROID_NAT` UID rules. |
+| 10 | P1 | Site Map & WebSocket Log | **DONE** | Reactive host/path tree + RFC 6455 WS frame logger. |
+| 11 | P1 | Match & Replace, Cookies, Sessions | **DONE** | Ordered literal/regex rules with preview, per-domain cookie flags, named session presets. |
+| 12 | P1 | JWT Inspector, Comparer, Passive Findings | **DONE** | Highlighted JWT JSON + expiry/alg audit, LCS/char diff, zero-request passive findings analyzer. |
+| 13 | P1 | Wordlist Replay (Intruder) | **DONE** | 4 modes, concurrency, rate limit, CSV export, strict scope enforcement. |
+| 14 | P1 | Export / Import JSON & Reports | **DONE** | Project & rules JSON including v2 history columns, Markdown QA reports. |
+| 15 | P1 | Arabic & English i18n + RTL | **DONE** | Zero blank strings verified by automated reflection test across EN & AR. |
+| 16 | P1 | Quetta Extension (`burpdroid.crx`) | **DONE** | Spec-compliant signed CRX3 (RSA-2048) + unpacked MV3 `.zip` + loopback ingest bridge. |
+| 17 | P1 | Magisk Root Integration | **DONE** | Safe `BURPDROID_NAT` chain, proxy backup/restore, Conscrypt APEX temp CA mount, Magisk module `.zip` `v1.1.0` with `service.sh` boot cleanup guard. |
+| 18 | P2 | Sequencer, OpenAPI/Postman Import, Projects, Plugins | **DONE** | Shannon entropy chart, OpenAPI/Swagger/Postman parser, Room project namespaces, in-process Kotlin hooks (no external DCL). |
+| 19 | P2 | Standalone API Request Builder | **PARTIAL** | Integrated into Repeater rather than split into a separate standalone screen. |
 
-## Architecture / Toolchain Deviations (Honest Disclosure)
-- **Single `:app` module with strict unidirectional packages**: Kept inside `:app` (`com.example.{common,data,engine,service,di,ui}`) rather than 4 separate Gradle subprojects, to remain 100% compatible with the AI Studio container's AGP 9.1.1 built-in Kotlin build system.
-- **Pinned container versions**: Preserved AGP 9.1.1, Kotlin 2.4.21, Compose BOM 2026.06.01, Room 2.7.0, KSP 2.3.14, `compileSdk`/`targetSdk` 37, `minSdk` 24 rather than downgrading to AGP 8.5.2 / Kotlin 1.9.24 / Compose BOM 2024.06.00. Requested libraries `okhttp 4.12.0`, `okhttp-brotli 4.12.0`, `bcpkix-jdk18on 1.78.1`, `androidx.webkit 1.11.0`, `kotlinx-serialization-json 1.6.3`, and `security-crypto 1.1.0-alpha06` are all integrated at the exact requested versions.
-- **Quetta Extension API Note**: Chromium MV3 `chrome.webRequest` cannot read raw response bodies directly in-browser; the extension captures URLs, methods, request/response headers, status codes, and request bodies directly, while full decoded response bodies are captured when proxy routing + trusted BurpDroid CA are active. `chrome.proxy.settings` is feature-checked for mobile Quetta builds.
-- **On-Device / Root Runtime**: No Android Emulator, ADB, or real Magisk `su` binary is present inside this offline build container. Live root prompts, `iptables`, Conscrypt CA bind-mounts, Quetta `.crx` loading, and WebView TLS dialog behavior must be verified on a physical Android device.
-- **GitHub Push**: No `.git` repository remote or GitHub credentials exist in this container; push updated files using AI Studio's GitHub panel or local git.
+## Honest Limitations & Disclosures
+- **Android Uninstall OS Limitation:** Android never invokes an uninstalled app's own code during uninstall. Users must stop/disable interception before uninstalling (or use Emergency Network Restoration beforehand). If forcibly uninstalled while root global proxy or NAT rules were active, rebooting clears tmpfs CA and triggers Magisk `service.sh` boot cleanup for `BURPDROID_NAT`, or clear Wi-Fi/global proxy via ADB (`settings delete global http_proxy`).
+- **Non-Root Per-App Interception:** Without Magisk root, Android restricts redirecting other apps' TCP traffic without a `VpnService` tunnel; the integrated browser and Quetta extension work without root.
+- **Container Verification Boundary:** No Android Emulator, ADB, rooted Magisk device, or `.git` remote is available inside this offline build container. On-device rendering, root shell execution, `iptables`, Conscrypt CA mount, and Quetta sideloading require manual verification on a physical Android 14 device.
+- **Single `:app` Module & Container Toolchain:** Preserved AGP 9.1.1, Kotlin 2.4.21, Gradle 9.3.1, Compose BOM 2026.06.01, Room 2.7.0, KSP 2.3.14, `compileSdk`/`targetSdk` 37, `minSdk` 24, and all signing configs/CI workflows.

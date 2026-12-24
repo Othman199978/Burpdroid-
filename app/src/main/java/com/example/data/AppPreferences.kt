@@ -30,6 +30,20 @@ class AppPreferences(context: Context) {
     private val _languageCode = MutableStateFlow(loadInitialLanguage())
     val languageCode: StateFlow<String> = _languageCode.asStateFlow()
 
+    private val _selectedInterceptPackages = MutableStateFlow(
+        prefs.getStringSet(KEY_SELECTED_INTERCEPT_PKGS, emptySet())?.toSet() ?: emptySet()
+    )
+    val selectedInterceptPackages: StateFlow<Set<String>> = _selectedInterceptPackages.asStateFlow()
+
+    private val _historyHideStatic = MutableStateFlow(prefs.getBoolean(KEY_HISTORY_HIDE_STATIC, false))
+    val historyHideStatic: StateFlow<Boolean> = _historyHideStatic.asStateFlow()
+
+    private val _syntaxLightTheme = MutableStateFlow(prefs.getBoolean(KEY_SYNTAX_LIGHT_THEME, false))
+    val syntaxLightTheme: StateFlow<Boolean> = _syntaxLightTheme.asStateFlow()
+
+    private val _interceptEnabledPersisted = MutableStateFlow(prefs.getBoolean(KEY_INTERCEPT_ENABLED, false))
+    val interceptEnabledPersisted: StateFlow<Boolean> = _interceptEnabledPersisted.asStateFlow()
+
     private fun loadInitialLanguage(): String {
         val saved = prefs.getString(KEY_LANGUAGE, null)
         if (saved == "ar" || saved == "en") return saved
@@ -105,6 +119,81 @@ class AppPreferences(context: Context) {
         _languageCode.value = normalized
     }
 
+    fun setInterceptEnabledPersisted(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_INTERCEPT_ENABLED, enabled).apply()
+        _interceptEnabledPersisted.value = enabled
+    }
+
+    fun setHistoryHideStatic(hide: Boolean) {
+        prefs.edit().putBoolean(KEY_HISTORY_HIDE_STATIC, hide).apply()
+        _historyHideStatic.value = hide
+    }
+
+    fun setSyntaxLightTheme(light: Boolean) {
+        prefs.edit().putBoolean(KEY_SYNTAX_LIGHT_THEME, light).apply()
+        _syntaxLightTheme.value = light
+    }
+
+    fun setSelectedInterceptPackages(packages: Set<String>) {
+        val clean = packages.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        prefs.edit().putStringSet(KEY_SELECTED_INTERCEPT_PKGS, clean).apply()
+        _selectedInterceptPackages.value = clean
+    }
+
+    fun toggleSelectedInterceptPackage(packageName: String, enabled: Boolean) {
+        val updated = _selectedInterceptPackages.value.toMutableSet()
+        if (enabled) updated.add(packageName) else updated.remove(packageName)
+        setSelectedInterceptPackages(updated)
+    }
+
+    // --- Network modification tracking (for crash/force-stop safe restoration) ---
+    fun getAppliedSystemProxy(): String = prefs.getString(KEY_APPLIED_SYS_PROXY, "") ?: ""
+
+    fun getPreviousSystemProxy(): String = prefs.getString(KEY_PREV_SYS_PROXY, "") ?: ""
+
+    fun hasRecordedPreviousSystemProxy(): Boolean = prefs.getBoolean(KEY_HAS_PREV_SYS_PROXY, false)
+
+    fun saveSystemProxyMarker(previousValue: String, appliedValue: String) {
+        val editor = prefs.edit()
+        if (!hasRecordedPreviousSystemProxy()) {
+            editor.putString(KEY_PREV_SYS_PROXY, previousValue)
+            editor.putBoolean(KEY_HAS_PREV_SYS_PROXY, true)
+        }
+        editor.putString(KEY_APPLIED_SYS_PROXY, appliedValue).commit()
+    }
+
+    fun clearSystemProxyMarker() {
+        prefs.edit()
+            .remove(KEY_APPLIED_SYS_PROXY)
+            .remove(KEY_PREV_SYS_PROXY)
+            .putBoolean(KEY_HAS_PREV_SYS_PROXY, false)
+            .commit()
+    }
+
+    fun getActiveRedirectSpecs(): Set<String> =
+        prefs.getStringSet(KEY_ACTIVE_REDIRECT_SPECS, emptySet())?.toSet() ?: emptySet()
+
+    fun saveActiveRedirectSpecs(specs: Set<String>) {
+        prefs.edit().putStringSet(KEY_ACTIVE_REDIRECT_SPECS, specs.toSet()).commit()
+    }
+
+    fun isTempCaInstalled(): Boolean = prefs.getBoolean(KEY_TEMP_CA_INSTALLED, false)
+
+    fun getTempCaHashFile(): String = prefs.getString(KEY_TEMP_CA_HASH, "") ?: ""
+
+    fun saveTempCaMarker(installed: Boolean, hashFile: String) {
+        prefs.edit()
+            .putBoolean(KEY_TEMP_CA_INSTALLED, installed)
+            .putString(KEY_TEMP_CA_HASH, hashFile)
+            .commit()
+    }
+
+    fun hasAnyActiveSystemModification(): Boolean {
+        return getAppliedSystemProxy().isNotBlank() ||
+            getActiveRedirectSpecs().isNotEmpty() ||
+            isTempCaInstalled()
+    }
+
     companion object {
         private const val KEY_ACTIVE_PROJECT = "active_project_id"
         private const val KEY_BIND_HOST = "proxy_bind_host"
@@ -119,5 +208,15 @@ class AppPreferences(context: Context) {
         private const val KEY_UPSTREAM_PASS = "upstream_pass"
         private const val KEY_AUTO_ANALYZE = "auto_analyze"
         private const val KEY_LANGUAGE = "app_language_code"
+        private const val KEY_INTERCEPT_ENABLED = "intercept_enabled"
+        private const val KEY_HISTORY_HIDE_STATIC = "history_hide_static"
+        private const val KEY_SYNTAX_LIGHT_THEME = "syntax_light_theme"
+        private const val KEY_SELECTED_INTERCEPT_PKGS = "selected_intercept_pkgs"
+        private const val KEY_APPLIED_SYS_PROXY = "applied_sys_proxy"
+        private const val KEY_PREV_SYS_PROXY = "prev_sys_proxy"
+        private const val KEY_HAS_PREV_SYS_PROXY = "has_prev_sys_proxy"
+        private const val KEY_ACTIVE_REDIRECT_SPECS = "active_redirect_specs"
+        private const val KEY_TEMP_CA_INSTALLED = "temp_ca_installed"
+        private const val KEY_TEMP_CA_HASH = "temp_ca_hash"
     }
 }

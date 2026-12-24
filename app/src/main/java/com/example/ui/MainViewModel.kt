@@ -16,23 +16,24 @@ import com.example.common.RepeaterTab
 import com.example.common.ReportFindingItem
 import com.example.common.ReportGenerator
 import com.example.common.ReportHistoryItem
+import com.example.common.ResourceCategory
 import com.example.common.ScopeEngine
 import com.example.common.ScopeEvaluation
-import com.example.common.ScopeRuleModel
 import com.example.common.SiteMapNode
 import com.example.common.SiteMapPathItem
 import com.example.data.CookieEntryEntity
-import com.example.data.FindingEntity
 import com.example.data.HttpHistoryEntity
 import com.example.data.MatchReplaceRuleEntity
 import com.example.data.ScopeRuleEntity
 import com.example.data.SessionPresetEntity
 import com.example.engine.InstalledAppEntry
 import com.example.engine.MagiskRootManager
+import com.example.engine.NetworkRestoreReport
 import com.example.engine.PassiveAnalyzer
 import com.example.engine.QuettaExtensionArtifact
 import com.example.engine.QuettaExtensionGenerator
 import com.example.service.ProxyForegroundService
+import com.example.ui.i18n.AppStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -55,6 +56,7 @@ enum class ToolScreen {
     HUB,
     SETTINGS,
     WEBVIEW_BROWSER,
+    APP_INTERCEPTION,
     QUETTA_EXTENSION,
     ROOT_FEATURES,
     INTRUDER,
@@ -71,6 +73,22 @@ enum class ToolScreen {
     PLUGINS
 }
 
+data class NavEntry(
+    val nav: MainNavDestination,
+    val tool: ToolScreen = ToolScreen.HUB
+)
+
+data class HistoryFilterState(
+    val search: String = "",
+    val inScopeOnly: Boolean = false,
+    val selectedMethod: String = "ALL",
+    val selectedStatusClass: String = "ALL", // ALL, 2xx, 3xx, 4xx, 5xx
+    val selectedCategory: ResourceCategory? = null,
+    val mimeFilter: String = "",
+    val hideStatic: Boolean = false,
+    val showAllUnfiltered: Boolean = false
+)
+
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as BurpDroidApplication
     val container = app.container
@@ -81,6 +99,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val proxyConfig = repository.proxyConfig
     val autoAnalyze = repository.autoAnalyze
     val languageCode = container.preferences.languageCode
+    val syntaxLightTheme = container.preferences.syntaxLightTheme
+    val selectedInterceptPackages = container.preferences.selectedInterceptPackages
 
     val history = repository.history.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val scopeRules = repository.scopeRules.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -119,7 +139,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val siteMap: StateFlow<List<SiteMapNode>> = history.map { list ->
         list.groupBy { "${it.scheme}://${it.host}" }
-            .map { (key, entries) ->
+            .map { (_, entries) ->
                 val sample = entries.first()
                 val pathItems = entries.groupBy { it.path.ifBlank { "/" } }
                     .map { (path, group) ->
@@ -136,20 +156,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .sortedBy { it.host }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // Navigation state
-    private val _currentNav = MutableStateFlow(MainNavDestination.DASHBOARD)
-    val currentNav: StateFlow<MainNavDestination> = _currentNav.asStateFlow()
+    // Proper full navigation back stack (Issue 6)
+    private val _backStack = MutableStateFlow(listOf(NavEntry(MainNavDestination.DASHBOARD, ToolScreen.HUB)))
+    val backStack: StateFlow<List<NavEntry>> = _backStack.asStateFlow()
 
-    private val _currentTool = MutableStateFlow(ToolScreen.HUB)
-    val currentTool: StateFlow<ToolScreen> = _currentTool.asStateFlow()
+    val currentNav: StateFlow<MainNavDestination> = _backStack.map { it.last().nav }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, MainNavDestination.DASHBOARD)
+
+    val currentTool: StateFlow<ToolScreen> = _backStack.map { it.last().tool }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ToolScreen.HUB)
+
+    // Preserved Traffic tab, filter & selected history ID across screen switches (Issue 6)
+    private val _trafficTabIndex = MutableStateFlow(0)
+    val trafficTabIndex: StateFlow<Int> = _trafficTabIndex.asStateFlow()
+
+    private val _selectedHistoryId = MutableStateFlow<Long?>(null)
+    val selectedHistoryId: StateFlow<Long?> = _selectedHistoryId.asStateFlow()
+
+    private val _historyFilter = MutableStateFlow(
+        HistoryFilterState(hideStatic = container.preferences.historyHideStatic.value)
+    )
+    val historyFilter: StateFlow<HistoryFilterState> = _historyFilter.asStateFlow()
+
+    // Preserved scroll positions keyed by screen name (firstVisibleItemIndex to firstVisibleItemScrollOffset)
+    private val scrollPositions = mutableMapOf<String, Pair<Int, Int>>()
 
     private val _toastMessage = MutableStateFlow<String?>(null)
     val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
 
+    private val _isRestoringNetwork = MutableStateFlow(false)
+    val isRestoringNetwork: StateFlow<Boolean> = _isRestoringNetwork.asStateFlow()
+
+    private val _lastRestoreReport = MutableStateFlow<NetworkRestoreReport?>(null)
+    val lastRestoreReport: StateFlow<NetworkRestoreReport?> = _lastRestoreReport.asStateFlow()
+
     // Repeater multi-tab state (immutable copies from history)
-    private val _repeaterTabs = MutableStateFlow(
-        listOf(RepeaterTab(title = "Tab 1"))
-    )
+    private val _repeaterTabs = MutableStateFlow(listOf(RepeaterTab(title = "Tab 1")))
     val repeaterTabs: StateFlow<List<RepeaterTab>> = _repeaterTabs.asStateFlow()
 
     private val _activeRepeaterIndex = MutableStateFlow(0)
@@ -187,22 +229,74 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _launchableApps = MutableStateFlow<List<InstalledAppEntry>>(emptyList())
     val launchableApps: StateFlow<List<InstalledAppEntry>> = _launchableApps.asStateFlow()
 
+    private fun s(): AppStrings = AppStrings.forCode(languageCode.value)
+
     init {
         refreshCaInfo()
+        // Collect Send-to-Repeater handoffs from InterceptManager
+        viewModelScope.launch {
+            container.interceptManager.repeaterHandoffs.collect { handoff ->
+                val pathPart = handoff.url.substringAfter("://", handoff.url).substringAfter("/", "/").take(14)
+                addRepeaterTab(
+                    RepeaterTab(
+                        title = "${handoff.method} $pathPart",
+                        method = handoff.method,
+                        url = handoff.url,
+                        headersText = handoff.headersText,
+                        bodyText = handoff.bodyText
+                    )
+                )
+                navigateTo(MainNavDestination.REPEATER)
+                showToast(s().toastCopiedToRepeater)
+            }
+        }
     }
 
+    // --- Navigation Back Stack ---
     fun navigateTo(dest: MainNavDestination) {
-        _currentNav.value = dest
-        if (dest == MainNavDestination.TOOLS) _currentTool.value = ToolScreen.HUB
+        val current = _backStack.value
+        val target = NavEntry(dest, if (dest == MainNavDestination.TOOLS) ToolScreen.HUB else ToolScreen.HUB)
+        if (current.last() == target) return
+        _backStack.value = (current + target).takeLast(30)
     }
 
     fun openTool(tool: ToolScreen) {
-        _currentNav.value = MainNavDestination.TOOLS
-        _currentTool.value = tool
+        val current = _backStack.value
+        val target = NavEntry(MainNavDestination.TOOLS, tool)
+        if (current.last() == target) return
+        _backStack.value = (current + target).takeLast(30)
     }
 
-    fun closeTool() {
-        _currentTool.value = ToolScreen.HUB
+    fun closeTool(): Boolean = popBack()
+
+    fun popBack(): Boolean {
+        val current = _backStack.value
+        if (current.size <= 1) return false
+        _backStack.value = current.dropLast(1)
+        return true
+    }
+
+    fun canPopBack(): Boolean = _backStack.value.size > 1
+
+    // --- Scroll & Filter State Preservation ---
+    fun saveScrollPosition(key: String, index: Int, offset: Int) {
+        scrollPositions[key] = index to offset
+    }
+
+    fun getScrollPosition(key: String): Pair<Int, Int> = scrollPositions[key] ?: (0 to 0)
+
+    fun setTrafficTabIndex(index: Int) {
+        _trafficTabIndex.value = index.coerceIn(0, 3)
+    }
+
+    fun setSelectedHistoryId(id: Long?) {
+        _selectedHistoryId.value = id
+    }
+
+    fun updateHistoryFilter(transform: (HistoryFilterState) -> HistoryFilterState) {
+        val next = transform(_historyFilter.value)
+        _historyFilter.value = next
+        container.preferences.setHistoryHideStatic(next.hideStatic)
     }
 
     fun consumeToast() {
@@ -224,7 +318,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateProxyConfig(cfg: ProxyConfig) {
         container.preferences.updateProxyConfig(cfg)
-        showToast("Proxy settings saved")
+        showToast(s().toastProxySaved)
     }
 
     fun setAutoAnalyze(enabled: Boolean) {
@@ -233,6 +327,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setLanguageCode(code: String) {
         container.preferences.setLanguageCode(code)
+    }
+
+    fun setSyntaxLightTheme(light: Boolean) {
+        container.preferences.setSyntaxLightTheme(light)
     }
 
     // --- Quetta Extension ---
@@ -246,18 +344,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 _extensionArtifact.value = artifact
                 repository.logAudit("INFO", "EXT", "Generated burpdroid.crx (${artifact.crxBytes.size} B) for $host:$port")
-                showToast("Generated burpdroid.crx (${artifact.crxBytes.size / 1024} KB)")
+                showToast("burpdroid.crx (${artifact.crxBytes.size / 1024} KB)")
             } catch (e: Exception) {
-                showToast("Extension generation failed: ${e.message}")
+                showToast(e.message ?: "Extension generation failed")
             }
         }
     }
 
-    // --- Magisk Root Integration ---
+    // --- Magisk Root & Per-App Interception ---
     fun detectRoot() {
-        viewModelScope.launch {
-            container.magiskRootManager.detectRoot()
-        }
+        viewModelScope.launch { container.magiskRootManager.detectRoot() }
     }
 
     fun requestRoot() {
@@ -274,38 +370,89 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun toggleSelectedInterceptPackage(packageName: String, enabled: Boolean) {
+        container.preferences.toggleSelectedInterceptPackage(packageName, enabled)
+    }
+
+    fun clearSelectedInterceptPackages() {
+        container.preferences.setSelectedInterceptPackages(emptySet())
+    }
+
+    fun applySelectedAppRedirects(port: Int) {
+        viewModelScope.launch {
+            val apps = _launchableApps.value.ifEmpty {
+                withContext(Dispatchers.IO) {
+                    container.magiskRootManager.listLaunchableApps(app).also { _launchableApps.value = it }
+                }
+            }
+            val selected = selectedInterceptPackages.value
+            val res = container.magiskRootManager.applySelectedAppRedirects(apps, selected, port)
+            showToast(
+                if (res.exitCode == 0) "${selected.size} → BURPDROID_NAT :$port"
+                else res.stderr.ifBlank { "iptables failed" }
+            )
+        }
+    }
+
+    fun emergencyRestoreNetwork() {
+        if (_isRestoringNetwork.value) return
+        _isRestoringNetwork.value = true
+        viewModelScope.launch {
+            try {
+                container.interceptManager.setEnabled(false)
+                container.interceptManager.forwardAll()
+                val report = container.magiskRootManager.emergencyRestoreNetwork(includeTempCa = true)
+                _lastRestoreReport.value = report
+                repository.logAudit(
+                    if (report.success) "INFO" else "WARN",
+                    "NETWORK",
+                    "Emergency restore: ${report.summary()}"
+                )
+                showToast(
+                    if (report.success) s().toastNetworkRestored
+                    else "${s().toastNetworkRestoreFailed}: ${report.errors.firstOrNull().orEmpty()}"
+                )
+            } finally {
+                _isRestoringNetwork.value = false
+            }
+        }
+    }
+
     fun applyRootSystemProxy(host: String, port: Int) {
         viewModelScope.launch {
             val res = container.magiskRootManager.applySystemProxy(host, port)
-            showToast(if (res.exitCode == 0) "System proxy set to $host:$port" else "Failed: ${res.stderr}")
+            showToast(if (res.exitCode == 0) "$host:$port" else res.stderr)
         }
     }
 
     fun clearRootSystemProxy() {
         viewModelScope.launch {
             val res = container.magiskRootManager.clearSystemProxy()
-            showToast(if (res.exitCode == 0) "System proxy cleared" else "Failed: ${res.stderr}")
+            showToast(if (res.exitCode == 0) s().toastNetworkRestored else res.stderr)
         }
     }
 
     fun enableAppRedirect(entry: InstalledAppEntry, port: Int) {
         viewModelScope.launch {
             val res = container.magiskRootManager.enableAppRedirect(entry.uid, entry.packageName, entry.label, port)
-            showToast(if (res.exitCode == 0) "Redirecting ${entry.label} → :$port" else "iptables failed: ${res.stderr}")
+            if (res.exitCode == 0) container.preferences.toggleSelectedInterceptPackage(entry.packageName, true)
+            showToast(if (res.exitCode == 0) "${entry.label} → :$port" else res.stderr)
         }
     }
 
     fun disableAppRedirect(uid: Int) {
         viewModelScope.launch {
+            val existing = redirectedApps.value.firstOrNull { it.uid == uid }
             container.magiskRootManager.disableAppRedirect(uid)
-            showToast("Redirect rule removed")
+            if (existing != null) container.preferences.toggleSelectedInterceptPackage(existing.packageName, false)
+            showToast(s().toastNetworkRestored)
         }
     }
 
     fun clearAllAppRedirects() {
         viewModelScope.launch {
-            container.magiskRootManager.clearAllAppRedirects()
-            showToast("All tracked iptables rules cleared")
+            val res = container.magiskRootManager.clearAllAppRedirects()
+            showToast(if (res.exitCode == 0) s().toastNetworkRestored else res.stderr)
         }
     }
 
@@ -313,19 +460,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             container.certificateAuthority.ensureInitialized()
             val cert = container.certificateAuthority.caCertificate ?: run {
-                showToast("CA certificate unavailable")
+                showToast("CA unavailable")
                 return@launch
             }
             val pem = container.certificateAuthority.exportCaPem()
             val res = container.magiskRootManager.installSystemCaTemp(pem, cert)
-            showToast(if (res.exitCode == 0) "Temp CA mounted for system trust" else "CA mount failed: ${res.stderr}")
+            showToast(if (res.exitCode == 0) s().rootMountedLabel else res.stderr)
         }
     }
 
     fun removeTempSystemCa() {
         viewModelScope.launch {
             container.magiskRootManager.removeSystemCaTemp()
-            showToast("Temp CA unmounted")
+            showToast(s().rootNotMountedLabel)
         }
     }
 
@@ -338,12 +485,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         "burpdroid-magisk-ca.zip" to zipBytes
     }
 
-    fun restoreAllRootChanges() {
-        viewModelScope.launch {
-            container.magiskRootManager.restoreAllSystemChanges()
-            showToast("Restored proxy, iptables & temp CA")
-        }
-    }
+    fun restoreAllRootChanges() = emergencyRestoreNetwork()
 
     fun clearRootLogs() = container.magiskRootManager.clearLogs()
 
@@ -361,7 +503,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _caFingerprint.value = container.certificateAuthority.fingerprintSha256
             _caSubject.value = container.certificateAuthority.subjectDn
             repository.logAudit("INFO", "PROXY", "Local Root CA regenerated")
-            showToast("Root CA regenerated")
+            showToast(s().toastCaRegenerated)
         }
     }
 
@@ -370,14 +512,46 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // --- Intercept ---
-    fun setInterceptEnabled(enabled: Boolean) = container.interceptManager.setEnabled(enabled)
+    fun setInterceptEnabled(enabled: Boolean) {
+        container.interceptManager.setEnabled(enabled)
+        showToast(if (enabled) s().toastInterceptEnabled else s().toastInterceptDisabled)
+    }
+
     fun updateInterceptFilter(f: InterceptFilter) = container.interceptManager.updateFilter(f)
-    fun resolveIntercept(id: String, action: InterceptAction, headers: String, body: String) {
-        container.interceptManager.resolve(id, action, headers, body)
+
+    fun resolveIntercept(
+        id: String,
+        action: InterceptAction,
+        headers: String,
+        body: String,
+        method: String? = null,
+        url: String? = null,
+        sendToRepeater: Boolean = false
+    ) {
+        container.interceptManager.resolve(
+            id = id,
+            action = action,
+            editedHeaders = headers,
+            editedBody = body,
+            editedMethod = method,
+            editedUrl = url,
+            sendToRepeater = sendToRepeater
+        )
         viewModelScope.launch {
             repository.logAudit("INFO", "INTERCEPT", "Message ${action.name}")
         }
     }
+
+    fun copyInterceptToRepeater(
+        id: String,
+        headers: String,
+        body: String,
+        method: String?,
+        url: String?
+    ) {
+        container.interceptManager.copyToRepeater(id, headers, body, method, url)
+    }
+
     fun forwardAllIntercepted() = container.interceptManager.forwardAll()
     fun dropAllIntercepted() = container.interceptManager.dropAll()
 
@@ -385,7 +559,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteHistoryItem(id: Long) = viewModelScope.launch { repository.deleteHistory(id) }
     fun clearHistory() = viewModelScope.launch {
         repository.clearHistory()
-        showToast("History cleared")
+        _selectedHistoryId.value = null
+        showToast(s().toastHistoryCleared)
     }
 
     fun runPassiveScanAll() = viewModelScope.launch(Dispatchers.IO) {
@@ -396,7 +571,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             repository.replaceFindingsForHistory(h.id, found)
             total += found.size
         }
-        showToast("Passive scan complete: $total findings across ${items.size} entries")
+        showToast("${s().findingsLabel}: $total / ${items.size}")
     }
 
     fun clearFindings() = viewModelScope.launch { repository.clearFindings() }
@@ -437,8 +612,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             sourceHistoryId = item.id
         )
         addRepeaterTab(copyTab)
-        _currentNav.value = MainNavDestination.REPEATER
-        showToast("Copied to new Repeater tab")
+        navigateTo(MainNavDestination.REPEATER)
+        showToast(s().toastCopiedToRepeater)
+    }
+
+    fun sendRawToRepeater(method: String, url: String, headers: String, body: String) {
+        val pathPart = url.substringAfter("://", url).substringAfter("/", "/").take(12)
+        addRepeaterTab(
+            RepeaterTab(
+                title = "${method.uppercase()} $pathPart",
+                method = method.uppercase(),
+                url = url,
+                headersText = headers,
+                bodyText = body
+            )
+        )
+        navigateTo(MainNavDestination.REPEATER)
+        showToast(s().toastCopiedToRepeater)
     }
 
     fun applySessionToActiveTab(preset: SessionPresetEntity) {
@@ -450,7 +640,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }.trim()
             tab.copy(headersText = merged)
         }
-        showToast("Applied session '${preset.name}'")
+        showToast(preset.name)
     }
 
     fun sendActiveRepeaterRequest() {
@@ -508,7 +698,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             )
         }
-        showToast("Imported ${endpoints.size.coerceAtMost(25)} endpoints into Repeater")
+        showToast("${endpoints.size.coerceAtMost(25)} endpoints")
         return endpoints.size
     }
 
@@ -568,7 +758,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repository.addScopeRule(pattern, isInclude, note)
             repository.logAudit("INFO", "SCOPE", "${if (isInclude) "Included" else "Excluded"}: $pattern")
-            showToast("Scope rule added")
+            showToast(s().toastScopeRuleAdded)
         }
     }
 
@@ -582,7 +772,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // --- Match & Replace ---
     fun addMatchReplaceRule(rule: MatchReplaceRuleEntity) = viewModelScope.launch {
         repository.addMatchReplaceRule(rule)
-        showToast("Rule saved")
+        showToast(s().toastRuleSaved)
     }
 
     fun toggleMatchReplaceRule(rule: MatchReplaceRuleEntity) = viewModelScope.launch {
@@ -603,7 +793,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // --- Cookies & Sessions ---
     fun upsertCookie(cookie: CookieEntryEntity) = viewModelScope.launch {
         repository.upsertCookie(cookie)
-        showToast("Cookie saved")
+        showToast(s().toastCookieSaved)
     }
 
     fun deleteCookie(id: Long) = viewModelScope.launch { repository.deleteCookie(id) }
@@ -611,7 +801,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun addSessionPreset(name: String, headersText: String, cookiesText: String, desc: String = "") = viewModelScope.launch {
         if (name.isBlank()) return@launch
         repository.addSessionPreset(name, headersText, cookiesText, desc)
-        showToast("Session preset saved")
+        showToast(s().toastSessionSaved)
     }
 
     fun deleteSessionPreset(id: Long) = viewModelScope.launch { repository.deleteSessionPreset(id) }
@@ -620,17 +810,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun createProject(name: String, desc: String = "") = viewModelScope.launch {
         if (name.isBlank()) return@launch
         repository.createProject(name, desc)
-        showToast("Switched to project '$name'")
+        showToast(s().toastProjectSwitched)
     }
 
     fun switchProject(id: Long) {
         repository.switchProject(id)
-        showToast("Project switched")
+        showToast(s().toastProjectSwitched)
     }
 
-    fun deleteProject(id: Long) = viewModelScope.launch {
-        repository.deleteProject(id)
-    }
+    fun deleteProject(id: Long) = viewModelScope.launch { repository.deleteProject(id) }
 
     // --- Plugins ---
     fun togglePlugin(id: String, enabled: Boolean) = container.pluginManager.setEnabled(id, enabled)
@@ -650,16 +838,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val summary = repository.importProjectJson(rawJson)
             showToast(summary)
         } catch (e: Exception) {
-            showToast("Import error: ${e.message}")
+            showToast(e.message ?: "Import error")
         }
     }
 
     fun importRulesJson(rawJson: String) = viewModelScope.launch {
         try {
             val count = repository.importRulesJson(rawJson)
-            showToast("Imported $count Match & Replace rules")
+            showToast("+$count rules")
         } catch (e: Exception) {
-            showToast("Rule import error: ${e.message}")
+            showToast(e.message ?: "Rule import error")
         }
     }
 

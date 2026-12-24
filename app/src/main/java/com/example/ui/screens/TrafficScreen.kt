@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -18,14 +19,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.CompareArrows
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Cable
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.automirrored.outlined.CompareArrows
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.PauseCircle
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Radar
@@ -34,6 +38,8 @@ import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,17 +52,21 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -65,14 +75,19 @@ import com.example.common.HttpDirection
 import com.example.common.HttpFormatters
 import com.example.common.InterceptAction
 import com.example.common.InterceptedMessage
+import com.example.common.ResourceCategory
 import com.example.data.HttpHistoryEntity
 import com.example.ui.MainViewModel
+import com.example.ui.components.CategoryBadge
 import com.example.ui.components.CodePanel
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.MethodBadge
 import com.example.ui.components.PillTag
 import com.example.ui.components.ScopeBadge
+import com.example.ui.components.ShareHelper
 import com.example.ui.components.StatusBadge
+import com.example.ui.components.SyntaxCodeEditor
+import com.example.ui.components.SyntaxLanguage
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.AmberWarn
 import com.example.ui.theme.BorderSubtle
@@ -86,7 +101,7 @@ import com.example.ui.theme.MonoFontFamily
 @Composable
 fun TrafficScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val s = LocalAppStrings.current
-    var selectedTab by remember { mutableIntStateOf(0) }
+    val selectedTab by vm.trafficTabIndex.collectAsStateWithLifecycle()
     val interceptQueue by vm.interceptQueue.collectAsStateWithLifecycle()
     val wsFrames by vm.wsFrames.collectAsStateWithLifecycle()
 
@@ -106,7 +121,7 @@ fun TrafficScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             tabs.forEachIndexed { idx, title ->
                 Tab(
                     selected = selectedTab == idx,
-                    onClick = { selectedTab = idx },
+                    onClick = { vm.setTrafficTabIndex(idx) },
                     modifier = Modifier.testTag("traffic_tab_$idx"),
                     text = {
                         Text(
@@ -132,31 +147,80 @@ fun TrafficScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
 private fun HistoryTab(vm: MainViewModel) {
     val s = LocalAppStrings.current
     val history by vm.history.collectAsStateWithLifecycle()
-    var query by remember { mutableStateOf("") }
-    var methodFilter by remember { mutableStateOf("ALL") }
-    var scopeOnly by remember { mutableStateOf(false) }
-    var selectedItem by remember { mutableStateOf<HttpHistoryEntity?>(null) }
+    val filter by vm.historyFilter.collectAsStateWithLifecycle()
+    val selectedHistoryId by vm.selectedHistoryId.collectAsStateWithLifecycle()
+    val syntaxLight by vm.syntaxLightTheme.collectAsStateWithLifecycle()
+    var showAdvancedFilters by remember { mutableStateOf(false) }
 
-    val filtered = remember(history, query, methodFilter, scopeOnly) {
-        history.filter { item ->
-            val qOk = query.isBlank() ||
-                item.url.contains(query, ignoreCase = true) ||
-                item.requestBody.contains(query, ignoreCase = true) ||
-                item.responseBody.contains(query, ignoreCase = true) ||
-                item.statusCode.toString().contains(query)
-            val mOk = methodFilter == "ALL" || item.method.equals(methodFilter, ignoreCase = true)
-            val sOk = !scopeOnly || item.inScope
-            qOk && mOk && sOk
+    val selectedItem = remember(history, selectedHistoryId) {
+        selectedHistoryId?.let { id -> history.firstOrNull { it.id == id } }
+    }
+
+    val savedPos = remember { vm.getScrollPosition("history_list") }
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = savedPos.first,
+        initialFirstVisibleItemScrollOffset = savedPos.second
+    )
+    DisposableEffect(Unit) {
+        onDispose {
+            vm.saveScrollPosition(
+                "history_list",
+                listState.firstVisibleItemIndex,
+                listState.firstVisibleItemScrollOffset
+            )
+        }
+    }
+
+    val filtered = remember(history, filter) {
+        if (filter.showAllUnfiltered) {
+            history
+        } else {
+            history.filter { item ->
+                val q = filter.search.trim()
+                val qOk = q.isEmpty() ||
+                    item.host.contains(q, ignoreCase = true) ||
+                    item.url.contains(q, ignoreCase = true) ||
+                    item.requestBody.contains(q, ignoreCase = true) ||
+                    item.responseBody.contains(q, ignoreCase = true) ||
+                    item.sourceApp.contains(q, ignoreCase = true) ||
+                    item.statusCode.toString().contains(q)
+
+                val mOk = filter.selectedMethod == "ALL" ||
+                    item.method.equals(filter.selectedMethod, ignoreCase = true)
+
+                val sOk = !filter.inScopeOnly || item.inScope
+
+                val statusOk = when (filter.selectedStatusClass) {
+                    "2xx" -> item.statusCode in 200..299
+                    "3xx" -> item.statusCode in 300..399
+                    "4xx" -> item.statusCode in 400..499
+                    "5xx" -> item.statusCode >= 500
+                    else -> true
+                }
+
+                val cat = ResourceCategory.entries.firstOrNull { it.name == item.resourceCategory }
+                    ?: ResourceCategory.OTHER
+                val staticOk = !filter.hideStatic || !cat.isStaticOrBackground
+                val catOk = filter.selectedCategory == null || cat == filter.selectedCategory
+
+                val mimeQ = filter.mimeFilter.trim()
+                val mimeOk = mimeQ.isEmpty() ||
+                    item.mimeType.contains(mimeQ, ignoreCase = true) ||
+                    item.contentType.contains(mimeQ, ignoreCase = true)
+
+                qOk && mOk && sOk && statusOk && staticOk && catOk && mimeOk
+            }
         }
     }
 
     if (selectedItem != null) {
         HistoryDetailView(
-            item = selectedItem!!,
-            onClose = { selectedItem = null },
+            item = selectedItem,
+            defaultLightTheme = syntaxLight,
+            onClose = { vm.setSelectedHistoryId(null) },
             onSendToRepeater = { vm.sendToRepeater(it) },
             onSendToIntruder = { vm.sendToIntruder(it) },
-            onSendToComparer = { vm.sendToComparer(it.responseBody, toRight = false) }
+            onSendToComparer = { item, right -> vm.sendToComparer(item.responseBody, toRight = right) }
         )
         return
     }
@@ -173,15 +237,25 @@ private fun HistoryTab(vm: MainViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text(s.searchPlaceholder) },
-                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = s.searchPlaceholder) },
+                    value = filter.search,
+                    onValueChange = { q -> vm.updateHistoryFilter { it.copy(search = q, showAllUnfiltered = false) } },
+                    placeholder = { Text(s.searchPlaceholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = s.search) },
                     singleLine = true,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("history_search_input")
                 )
+                IconButton(
+                    onClick = { showAdvancedFilters = !showAdvancedFilters },
+                    modifier = Modifier.testTag("history_toggle_adv_filters")
+                ) {
+                    Icon(
+                        Icons.Outlined.FilterList,
+                        contentDescription = s.categoryFilterLabel,
+                        tint = if (showAdvancedFilters) BurpOrange else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 IconButton(
                     onClick = { vm.clearHistory() },
                     modifier = Modifier.testTag("history_clear_button")
@@ -189,29 +263,137 @@ private fun HistoryTab(vm: MainViewModel) {
                     Icon(Icons.Outlined.DeleteSweep, contentDescription = s.clear, tint = CoralRed)
                 }
             }
-            Spacer(modifier = Modifier.height(8.dp))
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // Primary scrollable filter bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                listOf("ALL", "GET", "POST", "PUT", "DELETE").forEach { m ->
+                FilterChip(
+                    selected = filter.showAllUnfiltered,
+                    onClick = {
+                        vm.updateHistoryFilter {
+                            it.copy(
+                                showAllUnfiltered = !it.showAllUnfiltered,
+                                hideStatic = if (!it.showAllUnfiltered) false else it.hideStatic
+                            )
+                        }
+                    },
+                    label = { Text(s.showAllChip, maxLines = 1) },
+                    modifier = Modifier.testTag("history_filter_show_all")
+                )
+                FilterChip(
+                    selected = filter.hideStatic && !filter.showAllUnfiltered,
+                    onClick = {
+                        vm.updateHistoryFilter {
+                            it.copy(hideStatic = !it.hideStatic, showAllUnfiltered = false)
+                        }
+                    },
+                    label = { Text(s.hideStaticChip, maxLines = 1) },
+                    modifier = Modifier.testTag("history_filter_hide_static")
+                )
+                FilterChip(
+                    selected = filter.inScopeOnly && !filter.showAllUnfiltered,
+                    onClick = {
+                        vm.updateHistoryFilter {
+                            it.copy(inScopeOnly = !it.inScopeOnly, showAllUnfiltered = false)
+                        }
+                    },
+                    label = { Text(s.inScopeChip, maxLines = 1) },
+                    modifier = Modifier.testTag("history_filter_scope")
+                )
+                listOf("ALL", "GET", "POST", "PUT", "DELETE", "OPTIONS").forEach { m ->
                     FilterChip(
-                        selected = methodFilter == m,
-                        onClick = { methodFilter = m },
-                        label = { Text(m) },
+                        selected = !filter.showAllUnfiltered && filter.selectedMethod == m,
+                        onClick = {
+                            vm.updateHistoryFilter { it.copy(selectedMethod = m, showAllUnfiltered = false) }
+                        },
+                        label = { Text(if (m == "ALL") s.all else m, maxLines = 1) },
                         modifier = Modifier.testTag("history_filter_$m")
                     )
                 }
-                FilterChip(
-                    selected = scopeOnly,
-                    onClick = { scopeOnly = !scopeOnly },
-                    label = { Text(s.inScopeChip) },
-                    modifier = Modifier.testTag("history_filter_scope")
+            }
+
+            // Advanced filters: Status code class + Resource Category + MIME
+            if (showAdvancedFilters) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "${s.statusFilterLabel}:",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    listOf("ALL", "2xx", "3xx", "4xx", "5xx").forEach { st ->
+                        FilterChip(
+                            selected = !filter.showAllUnfiltered && filter.selectedStatusClass == st,
+                            onClick = {
+                                vm.updateHistoryFilter { it.copy(selectedStatusClass = st, showAllUnfiltered = false) }
+                            },
+                            label = { Text(if (st == "ALL") s.all else st, maxLines = 1) }
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "${s.categoryFilterLabel}:",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FilterChip(
+                        selected = filter.selectedCategory == null && !filter.showAllUnfiltered,
+                        onClick = {
+                            vm.updateHistoryFilter { it.copy(selectedCategory = null, showAllUnfiltered = false) }
+                        },
+                        label = { Text(s.all, maxLines = 1) }
+                    )
+                    ResourceCategory.entries.forEach { cat ->
+                        FilterChip(
+                            selected = !filter.showAllUnfiltered && filter.selectedCategory == cat,
+                            onClick = {
+                                vm.updateHistoryFilter { it.copy(selectedCategory = cat, showAllUnfiltered = false) }
+                            },
+                            label = { Text(if (s.isRtl) cat.labelAr else cat.labelEn, maxLines = 1) }
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                OutlinedTextField(
+                    value = filter.mimeFilter,
+                    onValueChange = { mime -> vm.updateHistoryFilter { it.copy(mimeFilter = mime, showAllUnfiltered = false) } },
+                    placeholder = { Text(s.mimeFilterPlaceholder, maxLines = 1) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
-            Spacer(modifier = Modifier.height(8.dp))
+
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "${filtered.size} / ${history.size} ${s.historyCountShown}",
+                fontFamily = MonoFontFamily,
+                fontSize = 10.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp)
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+
             if (filtered.isEmpty()) {
                 EmptyStateCard(
                     icon = Icons.Outlined.SwapHoriz,
@@ -220,6 +402,7 @@ private fun HistoryTab(vm: MainViewModel) {
                 )
             } else {
                 LazyColumn(
+                    state = listState,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding = PaddingValues(bottom = 16.dp)
                 ) {
@@ -230,25 +413,27 @@ private fun HistoryTab(vm: MainViewModel) {
                             border = BorderStroke(1.dp, BorderSubtle),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { selectedItem = item }
+                                .clickable { vm.setSelectedHistoryId(item.id) }
                                 .testTag("history_item_${item.id}")
                         ) {
                             Column(modifier = Modifier.padding(12.dp)) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     MethodBadge(item.method)
                                     StatusBadge(item.statusCode)
-                                    Text(
-                                        text = item.host,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    if (item.inScope) PillTag("SCOPE", EmeraldOk)
+                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                        Text(
+                                            text = item.host,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    CategoryBadge(item.resourceCategory)
                                     Text(
                                         text = "${item.durationMs}ms",
                                         fontFamily = MonoFontFamily,
@@ -257,21 +442,38 @@ private fun HistoryTab(vm: MainViewModel) {
                                     )
                                 }
                                 Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = item.path + if (item.query.isNotEmpty()) "?${item.query}" else "",
-                                    fontFamily = MonoFontFamily,
-                                    fontSize = 12.sp,
-                                    color = CyberCyan,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                    Text(
+                                        text = item.path + if (item.query.isNotEmpty()) "?${item.query}" else "",
+                                        fontFamily = MonoFontFamily,
+                                        fontSize = 12.sp,
+                                        color = CyberCyan,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                                 Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = "${item.contentLength} B · ${item.source} · ${if (item.isHttps) "HTTPS" else "HTTP"}",
-                                    fontFamily = MonoFontFamily,
-                                    fontSize = 10.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (item.inScope) PillTag(s.inScopeBadge, EmeraldOk)
+                                    if (item.sourceApp.isNotBlank()) PillTag(item.sourceApp, BurpOrange)
+                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                        Text(
+                                            text = buildString {
+                                                append("${item.contentLength} B · ${item.source} · ${if (item.isHttps) "HTTPS" else "HTTP"}")
+                                                if (item.mimeType.isNotBlank()) append(" · ${item.mimeType}")
+                                            },
+                                            fontFamily = MonoFontFamily,
+                                            fontSize = 10.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -284,20 +486,25 @@ private fun HistoryTab(vm: MainViewModel) {
 @Composable
 private fun HistoryDetailView(
     item: HttpHistoryEntity,
+    defaultLightTheme: Boolean,
     onClose: () -> Unit,
     onSendToRepeater: (HttpHistoryEntity) -> Unit,
     onSendToIntruder: (HttpHistoryEntity) -> Unit,
-    onSendToComparer: (HttpHistoryEntity) -> Unit
+    onSendToComparer: (HttpHistoryEntity, Boolean) -> Unit
 ) {
+    BackHandler(onBack = onClose)
+    val s = LocalAppStrings.current
+    val context = LocalContext.current
     var showRequest by remember { mutableStateOf(false) }
     var viewMode by remember { mutableStateOf(BodyViewMode.PRETTY) }
 
     val displayText = remember(item, showRequest, viewMode) {
         if (showRequest) {
+            val fullPath = item.path + if (item.query.isNotEmpty()) "?${item.query}" else ""
             when (viewMode) {
-                BodyViewMode.RAW -> HttpFormatters.formatRawRequest(item.method, item.path, item.requestHeaders, item.requestBody)
-                BodyViewMode.PRETTY -> HttpFormatters.formatRawRequest(item.method, item.path, item.requestHeaders, HttpFormatters.prettyPrintBody(item.requestBody))
-                BodyViewMode.HEX -> HttpFormatters.toHexDump(HttpFormatters.formatRawRequest(item.method, item.path, item.requestHeaders, item.requestBody))
+                BodyViewMode.RAW -> HttpFormatters.formatRawRequest(item.method, fullPath, item.requestHeaders, item.requestBody)
+                BodyViewMode.PRETTY -> HttpFormatters.formatRawRequest(item.method, fullPath, item.requestHeaders, HttpFormatters.prettyPrintBody(item.requestBody))
+                BodyViewMode.HEX -> HttpFormatters.toHexDump(HttpFormatters.formatRawRequest(item.method, fullPath, item.requestHeaders, item.requestBody))
             }
         } else {
             when (viewMode) {
@@ -317,67 +524,104 @@ private fun HistoryDetailView(
         item {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
             ) {
                 IconButton(onClick = onClose, modifier = Modifier.testTag("history_detail_close")) {
-                    Icon(Icons.Outlined.Close, contentDescription = "Close detail")
+                    Icon(Icons.Outlined.Close, contentDescription = s.close)
                 }
                 MethodBadge(item.method)
                 StatusBadge(item.statusCode)
                 ScopeBadge(item.inScope)
-                Spacer(modifier = Modifier.weight(1f))
+                CategoryBadge(item.resourceCategory)
+                if (item.sourceApp.isNotBlank()) PillTag(item.sourceApp, BurpOrange)
                 Text("${item.durationMs}ms · ${item.contentLength}B", fontFamily = MonoFontFamily, fontSize = 11.sp)
             }
-            Text(
-                text = item.url,
-                fontFamily = MonoFontFamily,
-                fontSize = 12.sp,
-                color = CyberCyan
-            )
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Text(
+                    text = item.url,
+                    fontFamily = MonoFontFamily,
+                    fontSize = 12.sp,
+                    color = CyberCyan
+                )
+            }
         }
+        // Horizontally scrollable action toolbar (Issue 6)
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+            ) {
                 OutlinedButton(
                     onClick = { onSendToRepeater(item) },
-                    modifier = Modifier.weight(1f).testTag("send_to_repeater_button")
+                    modifier = Modifier.testTag("send_to_repeater_button")
                 ) {
                     Icon(Icons.Outlined.Radar, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Repeater", maxLines = 1)
+                    Text(s.sendToRepeater, maxLines = 1)
                 }
                 OutlinedButton(
                     onClick = { onSendToIntruder(item) },
-                    modifier = Modifier.weight(1f).testTag("send_to_intruder_button")
+                    modifier = Modifier.testTag("send_to_intruder_button")
                 ) {
                     Icon(Icons.Outlined.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Intruder", maxLines = 1)
+                    Text(s.sendToIntruder, maxLines = 1)
                 }
                 OutlinedButton(
-                    onClick = { onSendToComparer(item) },
+                    onClick = { onSendToComparer(item, false) },
                     modifier = Modifier.testTag("send_to_comparer_button")
                 ) {
-                    Icon(Icons.AutoMirrored.Outlined.CompareArrows, contentDescription = "Send to Comparer", modifier = Modifier.size(18.dp))
+                    Icon(Icons.AutoMirrored.Outlined.CompareArrows, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(s.diffLeft, maxLines = 1)
+                }
+                OutlinedButton(onClick = { onSendToComparer(item, true) }) {
+                    Icon(Icons.AutoMirrored.Outlined.CompareArrows, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(s.diffRight, maxLines = 1)
+                }
+                OutlinedButton(onClick = { ShareHelper.copyToClipboard(context, if (showRequest) s.requestTab else s.responseTab, displayText) }) {
+                    Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(s.copy, maxLines = 1)
                 }
             }
         }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                FilterChip(selected = showRequest, onClick = { showRequest = true }, label = { Text("Request") })
-                FilterChip(selected = !showRequest, onClick = { showRequest = false }, label = { Text("Response") })
-                Spacer(modifier = Modifier.weight(1f))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+            ) {
+                FilterChip(selected = showRequest, onClick = { showRequest = true }, label = { Text(s.requestTab, maxLines = 1) })
+                FilterChip(selected = !showRequest, onClick = { showRequest = false }, label = { Text(s.responseTab, maxLines = 1) })
+                Spacer(modifier = Modifier.width(6.dp))
                 BodyViewMode.entries.forEach { mode ->
                     FilterChip(
                         selected = viewMode == mode,
                         onClick = { viewMode = mode },
-                        label = { Text(mode.label) }
+                        label = { Text(mode.label, maxLines = 1) }
                     )
                 }
             }
         }
         item {
-            CodePanel(text = displayText)
+            CodePanel(
+                text = displayText,
+                language = if (viewMode == BodyViewMode.HEX) SyntaxLanguage.PLAIN else SyntaxLanguage.HTTP,
+                contentType = if (showRequest) "" else item.contentType,
+                showToolbar = true,
+                showLineNumbers = true,
+                defaultLightTheme = defaultLightTheme,
+                copyLabel = if (showRequest) s.requestTab else s.responseTab
+            )
         }
     }
 }
@@ -388,8 +632,16 @@ private fun InterceptTab(vm: MainViewModel) {
     val enabled by vm.interceptEnabled.collectAsStateWithLifecycle()
     val filter by vm.interceptFilter.collectAsStateWithLifecycle()
     val queue by vm.interceptQueue.collectAsStateWithLifecycle()
+    val syntaxLight by vm.syntaxLightTheme.collectAsStateWithLifecycle()
+
+    val savedPos = remember { vm.getScrollPosition("intercept_tab") }
+    val listState = rememberLazyListState(savedPos.first, savedPos.second)
+    DisposableEffect(Unit) {
+        onDispose { vm.saveScrollPosition("intercept_tab", listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) }
+    }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -426,28 +678,33 @@ private fun InterceptTab(vm: MainViewModel) {
                         )
                     }
                     Spacer(modifier = Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                    ) {
                         FilterChip(
                             selected = filter.interceptRequests,
                             onClick = { vm.updateInterceptFilter(filter.copy(interceptRequests = !filter.interceptRequests)) },
-                            label = { Text("Requests") }
+                            label = { Text(s.interceptRequests, maxLines = 1) }
                         )
                         FilterChip(
                             selected = filter.interceptResponses,
                             onClick = { vm.updateInterceptFilter(filter.copy(interceptResponses = !filter.interceptResponses)) },
-                            label = { Text("Responses") }
+                            label = { Text(s.interceptResponses, maxLines = 1) }
                         )
                         FilterChip(
                             selected = filter.inScopeOnly,
                             onClick = { vm.updateInterceptFilter(filter.copy(inScopeOnly = !filter.inScopeOnly)) },
-                            label = { Text("In-Scope") }
+                            label = { Text(s.inScopeChip, maxLines = 1) }
                         )
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
                         value = filter.urlRegex,
                         onValueChange = { vm.updateInterceptFilter(filter.copy(urlRegex = it)) },
-                        label = { Text("URL Regex Filter (optional)") },
+                        label = { Text(s.urlFilterRegex) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -456,14 +713,14 @@ private fun InterceptTab(vm: MainViewModel) {
                         OutlinedTextField(
                             value = filter.methodFilter,
                             onValueChange = { vm.updateInterceptFilter(filter.copy(methodFilter = it)) },
-                            label = { Text("Methods (GET,POST)") },
+                            label = { Text(s.methodFilterHint) },
                             singleLine = true,
                             modifier = Modifier.weight(1f)
                         )
                         OutlinedTextField(
                             value = filter.contentTypeFilter,
                             onValueChange = { vm.updateInterceptFilter(filter.copy(contentTypeFilter = it)) },
-                            label = { Text("Content-Type") },
+                            label = { Text(s.contentTypeFilter) },
                             singleLine = true,
                             modifier = Modifier.weight(1f)
                         )
@@ -476,23 +733,37 @@ private fun InterceptTab(vm: MainViewModel) {
             item {
                 EmptyStateCard(
                     icon = Icons.Outlined.PauseCircle,
-                    title = if (enabled) "Waiting for Matching Traffic" else "Intercept Queue Clear",
-                    subtitle = "Paused requests and responses will appear here for live inspection and editing."
+                    title = s.queueEmptyTitle,
+                    subtitle = s.queueEmptySubtitle
                 )
             }
         } else {
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { vm.forwardAllIntercepted() }, modifier = Modifier.weight(1f)) {
-                        Text("${s.forwardAll} (${queue.size})")
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                ) {
+                    OutlinedButton(onClick = { vm.forwardAllIntercepted() }) {
+                        Text("${s.forwardAll} (${queue.size})", maxLines = 1)
                     }
-                    OutlinedButton(onClick = { vm.dropAllIntercepted() }, modifier = Modifier.weight(1f)) {
-                        Text(s.dropAll, color = CoralRed)
+                    OutlinedButton(onClick = { vm.dropAllIntercepted() }) {
+                        Text(s.dropAll, color = CoralRed, maxLines = 1)
                     }
                 }
             }
             items(queue, key = { it.id }) { msg ->
-                InterceptMessageCard(msg = msg, onResolve = vm::resolveIntercept)
+                InterceptMessageCard(
+                    msg = msg,
+                    lightTheme = syntaxLight,
+                    onResolve = { id, action, headers, body, method, url, toRepeater ->
+                        vm.resolveIntercept(id, action, headers, body, method, url, toRepeater)
+                    },
+                    onCopyToRepeater = { id, headers, body, method, url ->
+                        vm.copyInterceptToRepeater(id, headers, body, method, url)
+                    }
+                )
             }
         }
     }
@@ -501,11 +772,17 @@ private fun InterceptTab(vm: MainViewModel) {
 @Composable
 private fun InterceptMessageCard(
     msg: InterceptedMessage,
-    onResolve: (String, InterceptAction, String, String) -> Unit
+    lightTheme: Boolean,
+    onResolve: (String, InterceptAction, String, String, String?, String?, Boolean) -> Unit,
+    onCopyToRepeater: (String, String, String, String?, String?) -> Unit
 ) {
     val s = LocalAppStrings.current
+    val isReq = msg.direction == HttpDirection.REQUEST
+    var method by remember(msg.id) { mutableStateOf(msg.method) }
+    var url by remember(msg.id) { mutableStateOf(msg.url) }
     var headers by remember(msg.id) { mutableStateOf(msg.headersText) }
     var body by remember(msg.id) { mutableStateOf(msg.bodyText) }
+    var methodMenuOpen by remember { mutableStateOf(false) }
 
     Surface(
         color = MaterialTheme.colorScheme.surface,
@@ -514,58 +791,129 @@ private fun InterceptMessageCard(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+            ) {
                 PillTag(
-                    text = if (msg.direction == HttpDirection.REQUEST) "REQUEST" else "RESPONSE ${msg.statusCode}",
+                    text = if (isReq) s.requestTab.uppercase() else "${s.responseTab.uppercase()} ${msg.statusCode}",
                     color = AmberWarn
                 )
-                MethodBadge(msg.method)
-                Text(
-                    text = msg.url,
-                    fontFamily = MonoFontFamily,
-                    fontSize = 11.sp,
-                    color = CyberCyan,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
+                CategoryBadge(msg.resourceCategory.name)
+                if (msg.sourceApp.isNotBlank()) PillTag(msg.sourceApp, BurpOrange)
             }
-            OutlinedTextField(
+
+            if (isReq) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Box {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, BorderSubtle),
+                            modifier = Modifier
+                                .height(54.dp)
+                                .clickable { methodMenuOpen = true }
+                                .padding(horizontal = 10.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) { MethodBadge(method) }
+                        }
+                        DropdownMenu(expanded = methodMenuOpen, onDismissRequest = { methodMenuOpen = false }) {
+                            listOf("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS").forEach { m ->
+                                DropdownMenuItem(
+                                    text = { Text(m, fontFamily = MonoFontFamily) },
+                                    onClick = { method = m; methodMenuOpen = false }
+                                )
+                            }
+                        }
+                    }
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        OutlinedTextField(
+                            value = url,
+                            onValueChange = { url = it },
+                            label = { Text(s.targetUrl) },
+                            textStyle = MonoCodeStyle,
+                            singleLine = true,
+                            modifier = Modifier.weight(1f).testTag("intercept_url_input")
+                        )
+                    }
+                }
+            } else {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Text(
+                        text = "${msg.method} ${msg.url}",
+                        fontFamily = MonoFontFamily,
+                        fontSize = 11.sp,
+                        color = CyberCyan,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            SyntaxCodeEditor(
                 value = headers,
                 onValueChange = { headers = it },
-                label = { Text("Headers") },
-                textStyle = MonoCodeStyle,
-                minLines = 3,
-                maxLines = 8,
-                modifier = Modifier.fillMaxWidth()
+                label = s.headersLabel,
+                language = SyntaxLanguage.HTTP,
+                lightTheme = lightTheme,
+                minHeight = 96.dp,
+                maxLines = 10,
+                testTag = "intercept_headers_input"
             )
-            OutlinedTextField(
+            SyntaxCodeEditor(
                 value = body,
                 onValueChange = { body = it },
-                label = { Text("Body") },
-                textStyle = MonoCodeStyle,
-                minLines = 3,
-                maxLines = 10,
-                modifier = Modifier.fillMaxWidth()
+                label = s.bodyLabel,
+                language = SyntaxLanguage.AUTO,
+                lightTheme = lightTheme,
+                minHeight = 96.dp,
+                maxLines = 12,
+                testTag = "intercept_body_input"
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+
+            // Horizontally scrollable action buttons (Forward, Drop, Send to Repeater)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+            ) {
                 Button(
-                    onClick = { onResolve(msg.id, InterceptAction.FORWARD, headers, body) },
+                    onClick = {
+                        onResolve(msg.id, InterceptAction.FORWARD, headers, body, method, url, false)
+                    },
                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldOk, contentColor = Color(0xFF002116)),
-                    modifier = Modifier.weight(1f).height(48.dp).testTag("intercept_forward_button")
+                    modifier = Modifier.height(48.dp).testTag("intercept_forward_button")
                 ) {
                     Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text(s.forward, fontWeight = FontWeight.Bold)
+                    Text(s.forward, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
                 Button(
-                    onClick = { onResolve(msg.id, InterceptAction.DROP, headers, body) },
+                    onClick = {
+                        onResolve(msg.id, InterceptAction.DROP, headers, body, method, url, false)
+                    },
                     colors = ButtonDefaults.buttonColors(containerColor = CoralRed, contentColor = Color(0xFF2B0000)),
-                    modifier = Modifier.weight(1f).height(48.dp).testTag("intercept_drop_button")
+                    modifier = Modifier.height(48.dp).testTag("intercept_drop_button")
                 ) {
                     Icon(Icons.Outlined.Close, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text(s.drop, fontWeight = FontWeight.Bold)
+                    Text(s.drop, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = { onCopyToRepeater(msg.id, headers, body, method, url) },
+                    modifier = Modifier.height(48.dp).testTag("intercept_send_repeater_button")
+                ) {
+                    Icon(Icons.Outlined.Radar, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(s.sendToRepeater, maxLines = 1)
                 }
             }
         }
@@ -574,9 +922,16 @@ private fun InterceptMessageCard(
 
 @Composable
 private fun SiteMapTab(vm: MainViewModel) {
+    val s = LocalAppStrings.current
     val nodes by vm.siteMap.collectAsStateWithLifecycle()
+    val savedPos = remember { vm.getScrollPosition("sitemap_tab") }
+    val listState = rememberLazyListState(savedPos.first, savedPos.second)
+    DisposableEffect(Unit) {
+        onDispose { vm.saveScrollPosition("sitemap_tab", listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) }
+    }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -585,8 +940,8 @@ private fun SiteMapTab(vm: MainViewModel) {
             item {
                 EmptyStateCard(
                     icon = Icons.Outlined.AccountTree,
-                    title = "Site Map Empty",
-                    subtitle = "Hosts and paths are automatically discovered from your captured HTTP history."
+                    title = s.siteMapEmptyTitle,
+                    subtitle = s.siteMapEmptySubtitle
                 )
             }
         } else {
@@ -603,13 +958,15 @@ private fun SiteMapTab(vm: MainViewModel) {
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             PillTag(node.scheme.uppercase(), if (node.scheme == "https") EmeraldOk else CyberCyan)
-                            Text(
-                                text = node.host,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontFamily = MonoFontFamily,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text("${node.paths.size} paths", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Text(
+                                    text = node.host,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontFamily = MonoFontFamily
+                                )
+                            }
+                            Spacer(modifier = Modifier.weight(1f))
+                            Text("${node.paths.size}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         node.paths.forEach { p ->
                             Row(
@@ -617,19 +974,21 @@ private fun SiteMapTab(vm: MainViewModel) {
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 12.dp, top = 2.dp)
+                                    .padding(start = 10.dp, top = 2.dp)
                             ) {
                                 Text("├", fontFamily = MonoFontFamily, color = MaterialTheme.colorScheme.outline)
                                 StatusBadge(p.lastStatus)
-                                Text(
-                                    text = p.path,
-                                    fontFamily = MonoFontFamily,
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                    Text(
+                                        text = p.path,
+                                        fontFamily = MonoFontFamily,
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
                                 PillTag(p.methods.joinToString("/"), BurpOrange)
                                 Text("×${p.count}", fontFamily = MonoFontFamily, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -643,7 +1002,9 @@ private fun SiteMapTab(vm: MainViewModel) {
 
 @Composable
 private fun WebSocketsTab(vm: MainViewModel) {
+    val s = LocalAppStrings.current
     val frames by vm.wsFrames.collectAsStateWithLifecycle()
+    val syntaxLight by vm.syntaxLightTheme.collectAsStateWithLifecycle()
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -655,7 +1016,7 @@ private fun WebSocketsTab(vm: MainViewModel) {
                 OutlinedButton(onClick = { vm.clearWsFrames() }) {
                     Icon(Icons.Outlined.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Clear Frames")
+                    Text(s.clear)
                 }
             }
         }
@@ -663,8 +1024,8 @@ private fun WebSocketsTab(vm: MainViewModel) {
             item {
                 EmptyStateCard(
                     icon = Icons.Outlined.Cable,
-                    title = "No WebSocket Frames",
-                    subtitle = "WebSocket upgrades (HTTP 101) tunneled through the local proxy will log opcode, direction, and payload here."
+                    title = s.wsEmptyTitle,
+                    subtitle = s.wsEmptySubtitle
                 )
             }
         } else {
@@ -676,13 +1037,19 @@ private fun WebSocketsTab(vm: MainViewModel) {
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.horizontalScroll(rememberScrollState())
+                        ) {
                             PillTag(f.opcodeName, CyberCyan)
                             PillTag(f.direction, if (f.direction.startsWith("CLIENT")) BurpOrange else EmeraldOk)
                             Text("${f.lengthBytes}B", fontFamily = MonoFontFamily, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Text(f.url, fontFamily = MonoFontFamily, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        CodePanel(text = f.payloadPreview)
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Text(f.url, fontFamily = MonoFontFamily, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        CodePanel(text = f.payloadPreview, defaultLightTheme = syntaxLight)
                     }
                 }
             }

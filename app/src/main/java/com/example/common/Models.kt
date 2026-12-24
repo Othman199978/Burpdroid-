@@ -90,13 +90,18 @@ data class InterceptedMessage(
     val reasonPhrase: String = "",
     val headersText: String,
     val bodyText: String,
+    val sourceApp: String = "",
+    val resourceCategory: ResourceCategory = ResourceCategory.OTHER,
     val timestamp: Long = System.currentTimeMillis()
 )
 
 data class InterceptDecision(
     val action: InterceptAction,
     val editedHeadersText: String,
-    val editedBodyText: String
+    val editedBodyText: String,
+    val editedMethod: String? = null,
+    val editedUrl: String? = null,
+    val sendToRepeater: Boolean = false
 )
 
 data class ProxyConfig(

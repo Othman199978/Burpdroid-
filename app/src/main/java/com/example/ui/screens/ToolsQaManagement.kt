@@ -43,6 +43,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,9 +53,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -67,6 +70,8 @@ import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.PillTag
 import com.example.ui.components.SeverityBadge
 import com.example.ui.components.ShareHelper
+import com.example.ui.components.SyntaxLanguage
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.AmberWarn
 import com.example.ui.theme.BorderSubtle
 import com.example.ui.theme.BurpOrange
@@ -80,6 +85,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun FindingsToolScreen(vm: MainViewModel, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
+    val s = LocalAppStrings.current
     val findings by vm.findings.collectAsStateWithLifecycle()
     var severityFilter by remember { mutableStateOf("ALL") }
 
@@ -89,12 +95,12 @@ fun FindingsToolScreen(vm: MainViewModel, onBack: () -> Unit) {
 
     Column(modifier = Modifier.fillMaxSize()) {
         ToolTopBar(
-            title = "Passive Findings",
-            subtitle = "Informational checks on recorded responses only",
+            title = s.toolFindingsTitle,
+            subtitle = s.toolFindingsSub,
             onBack = onBack,
             trailing = {
                 IconButton(onClick = { vm.runPassiveScanAll() }, modifier = Modifier.testTag("findings_rescan_btn")) {
-                    Icon(Icons.Outlined.Refresh, contentDescription = "Re-scan history", tint = BurpOrange)
+                    Icon(Icons.Outlined.Refresh, contentDescription = s.findingsScanAll, tint = BurpOrange)
                 }
             }
         )
@@ -104,9 +110,24 @@ fun FindingsToolScreen(vm: MainViewModel, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     listOf("ALL", "HIGH", "MEDIUM", "LOW", "INFO").forEach { sev ->
-                        FilterChip(selected = severityFilter == sev, onClick = { severityFilter = sev }, label = { Text(sev) })
+                        val label = when {
+                            sev == "ALL" -> s.all
+                            s.isRtl && sev == "HIGH" -> "عالٍ"
+                            s.isRtl && sev == "MEDIUM" -> "متوسط"
+                            s.isRtl && sev == "LOW" -> "منخفض"
+                            s.isRtl && sev == "INFO" -> "معلومة"
+                            else -> sev
+                        }
+                        FilterChip(
+                            selected = severityFilter == sev,
+                            onClick = { severityFilter = sev },
+                            label = { Text(label, maxLines = 1) }
+                        )
                     }
                 }
             }
@@ -114,8 +135,8 @@ fun FindingsToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                 item {
                     EmptyStateCard(
                         icon = Icons.Outlined.Security,
-                        title = "No Passive Findings",
-                        subtitle = "Capture HTTP traffic or tap refresh to passively analyze recorded responses."
+                        title = s.findingsEmptyTitle,
+                        subtitle = s.findingsEmptySubtitle
                     )
                 }
             } else {
@@ -127,14 +148,31 @@ fun FindingsToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 SeverityBadge(f.severity)
                                 PillTag(f.category, CyberCyan)
                             }
                             Text(f.title, style = MaterialTheme.typography.titleSmall)
-                            Text(f.url, fontFamily = MonoFontFamily, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Text(
+                                    f.url,
+                                    fontFamily = MonoFontFamily,
+                                    fontSize = 10.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                             CodePanel(text = f.evidence, wrapLines = true)
-                            Text("Fix: ${f.recommendation}", style = MaterialTheme.typography.bodySmall, color = EmeraldOk)
+                            Text(
+                                "${if (s.isRtl) "التوصية" else "Fix"}: ${f.recommendation}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = EmeraldOk
+                            )
                         }
                     }
                 }
@@ -148,6 +186,7 @@ fun MatchReplaceToolScreen(vm: MainViewModel, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val s = LocalAppStrings.current
     val rules by vm.matchReplaceRules.collectAsStateWithLifecycle()
     val events by vm.matchReplaceEvents.collectAsStateWithLifecycle()
 
@@ -165,8 +204,8 @@ fun MatchReplaceToolScreen(vm: MainViewModel, onBack: () -> Unit) {
 
     Column(modifier = Modifier.fillMaxSize()) {
         ToolTopBar(
-            title = "Match & Replace",
-            subtitle = "Ordered literal/regex rules with live preview",
+            title = s.toolMatchReplaceTitle,
+            subtitle = s.toolMatchReplaceSub,
             onBack = onBack,
             trailing = {
                 IconButton(onClick = {
@@ -174,7 +213,7 @@ fun MatchReplaceToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                         ShareHelper.shareTextFile(context, "match_replace_rules.json", vm.exportRulesJson(), "application/json")
                     }
                 }) {
-                    Icon(Icons.Outlined.Share, contentDescription = "Export rules JSON", tint = CyberCyan)
+                    Icon(Icons.Outlined.Share, contentDescription = s.exportRulesBtn, tint = CyberCyan)
                 }
             }
         )
@@ -191,21 +230,26 @@ fun MatchReplaceToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Rule Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        Text(s.matchReplaceTitle, style = MaterialTheme.typography.titleSmall)
+                        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(s.matchReplaceName) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             MatchReplaceTarget.entries.forEach { t ->
-                                FilterChip(selected = target == t, onClick = { target = t }, label = { Text(t.label) })
+                                FilterChip(selected = target == t, onClick = { target = t }, label = { Text(t.label, maxLines = 1) })
                             }
                         }
-                        OutlinedTextField(value = pattern, onValueChange = { pattern = it }, label = { Text("Match Pattern") }, textStyle = MonoCodeStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = replacement, onValueChange = { replacement = it }, label = { Text("Replacement") }, textStyle = MonoCodeStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = urlFilter, onValueChange = { urlFilter = it }, label = { Text("URL Regex Condition (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            OutlinedTextField(value = pattern, onValueChange = { pattern = it }, label = { Text(s.matchReplacePattern) }, textStyle = MonoCodeStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(value = replacement, onValueChange = { replacement = it }, label = { Text(s.matchReplaceReplacement) }, textStyle = MonoCodeStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(value = urlFilter, onValueChange = { urlFilter = it }, label = { Text(s.urlFilterRegex) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                            Text("Use Regex", style = MaterialTheme.typography.bodyMedium)
+                            Text(s.matchReplaceRegex, style = MaterialTheme.typography.bodyMedium)
                             Switch(checked = isRegex, onCheckedChange = { isRegex = it })
                         }
-                        OutlinedTextField(value = previewSample, onValueChange = { previewSample = it }, label = { Text("Preview Sample") }, textStyle = MonoCodeStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        Text("Preview → $previewOut", fontFamily = MonoFontFamily, fontSize = 11.sp, color = EmeraldOk)
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            OutlinedTextField(value = previewSample, onValueChange = { previewSample = it }, label = { Text(s.matchReplacePreview) }, textStyle = MonoCodeStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            Text("${s.matchReplacePreview} → $previewOut", fontFamily = MonoFontFamily, fontSize = 11.sp, color = EmeraldOk)
+                        }
                         Button(
                             onClick = {
                                 if (pattern.isNotBlank()) {
@@ -225,12 +269,12 @@ fun MatchReplaceToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = BurpOrange, contentColor = Color(0xFF1A0900)),
                             modifier = Modifier.fillMaxWidth().height(48.dp)
-                        ) { Text("Add Rule", fontWeight = FontWeight.Bold) }
+                        ) { Text(s.addRule, fontWeight = FontWeight.Bold) }
                     }
                 }
             }
             if (rules.isEmpty()) {
-                item { EmptyStateCard(Icons.Outlined.FindReplace, "No Rules Configured", "Rules execute in order on proxied traffic.") }
+                item { EmptyStateCard(Icons.Outlined.FindReplace, s.matchReplaceEmpty, s.toolMatchReplaceSub) }
             } else {
                 items(rules, key = { it.id }) { rule ->
                     Surface(
@@ -239,26 +283,36 @@ fun MatchReplaceToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                         border = BorderStroke(1.dp, BorderSubtle),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(rule.name, style = MaterialTheme.typography.titleSmall)
+                                    Text(rule.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     if (rule.isRegex) PillTag("REGEX", AmberWarn)
                                 }
-                                Text("${rule.pattern} → ${rule.replacement}", fontFamily = MonoFontFamily, fontSize = 11.sp, color = CyberCyan, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                    Text("${rule.pattern} → ${rule.replacement}", fontFamily = MonoFontFamily, fontSize = 11.sp, color = CyberCyan, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
                             }
-                            IconButton(onClick = { vm.moveMatchReplaceRule(rule, -1) }) { Icon(Icons.Outlined.ArrowUpward, contentDescription = "Move up", modifier = Modifier.size(16.dp)) }
-                            IconButton(onClick = { vm.moveMatchReplaceRule(rule, 1) }) { Icon(Icons.Outlined.ArrowDownward, contentDescription = "Move down", modifier = Modifier.size(16.dp)) }
+                            IconButton(onClick = { vm.moveMatchReplaceRule(rule, -1) }) {
+                                Icon(Icons.Outlined.ArrowUpward, contentDescription = if (s.isRtl) "لأعلى" else "Move up", modifier = Modifier.size(16.dp))
+                            }
+                            IconButton(onClick = { vm.moveMatchReplaceRule(rule, 1) }) {
+                                Icon(Icons.Outlined.ArrowDownward, contentDescription = if (s.isRtl) "لأسفل" else "Move down", modifier = Modifier.size(16.dp))
+                            }
                             Switch(checked = rule.enabled, onCheckedChange = { vm.toggleMatchReplaceRule(rule) })
-                            IconButton(onClick = { vm.deleteMatchReplaceRule(rule.id) }) { Icon(Icons.Outlined.Delete, contentDescription = "Delete", tint = CoralRed, modifier = Modifier.size(18.dp)) }
+                            IconButton(onClick = { vm.deleteMatchReplaceRule(rule.id) }) {
+                                Icon(Icons.Outlined.Delete, contentDescription = s.delete, tint = CoralRed, modifier = Modifier.size(18.dp))
+                            }
                         }
                     }
                 }
             }
             if (events.isNotEmpty()) {
-                item { Text("Recent Rule Hits (${events.size})", style = MaterialTheme.typography.titleSmall, color = AmberWarn) }
+                item { Text("${if (s.isRtl) "التنفيذات الأخيرة" else "Recent Rule Hits"} (${events.size})", style = MaterialTheme.typography.titleSmall, color = AmberWarn) }
                 items(events.take(8)) { e ->
-                    Text("• [${e.target.label}] ${e.ruleName} on ${e.url}", fontFamily = MonoFontFamily, fontSize = 10.sp)
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Text("• [${e.target.label}] ${e.ruleName} on ${e.url}", fontFamily = MonoFontFamily, fontSize = 10.sp)
+                    }
                 }
             }
         }
@@ -268,6 +322,7 @@ fun MatchReplaceToolScreen(vm: MainViewModel, onBack: () -> Unit) {
 @Composable
 fun CookieEditorToolScreen(vm: MainViewModel, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
+    val s = LocalAppStrings.current
     val cookies by vm.cookies.collectAsStateWithLifecycle()
     var domain by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
@@ -277,7 +332,7 @@ fun CookieEditorToolScreen(vm: MainViewModel, onBack: () -> Unit) {
     var sameSite by remember { mutableStateOf("Lax") }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        ToolTopBar(title = "Cookie Editor", subtitle = "Per-domain cookies with security flags", onBack = onBack)
+        ToolTopBar(title = s.toolCookiesTitle, subtitle = s.toolCookiesSub, onBack = onBack)
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(14.dp),
@@ -286,15 +341,20 @@ fun CookieEditorToolScreen(vm: MainViewModel, onBack: () -> Unit) {
             item {
                 Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.large, border = BorderStroke(1.dp, BorderSubtle)) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(value = domain, onValueChange = { domain = it }, label = { Text("Domain (e.g. lab.local)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.weight(1f))
-                            OutlinedTextField(value = value, onValueChange = { value = it }, label = { Text("Value") }, singleLine = true, modifier = Modifier.weight(1f))
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            OutlinedTextField(value = domain, onValueChange = { domain = it }, label = { Text(s.cookieDomainLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(s.cookieNameLabel) }, singleLine = true, modifier = Modifier.weight(1f))
+                                OutlinedTextField(value = value, onValueChange = { value = it }, label = { Text(s.cookieValueLabel) }, singleLine = true, modifier = Modifier.weight(1f))
+                            }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(selected = secure, onClick = { secure = !secure }, label = { Text("Secure") })
-                            FilterChip(selected = httpOnly, onClick = { httpOnly = !httpOnly }, label = { Text("HttpOnly") })
-                            FilterChip(selected = sameSite == "Strict", onClick = { sameSite = if (sameSite == "Strict") "Lax" else "Strict" }, label = { Text(sameSite) })
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(selected = secure, onClick = { secure = !secure }, label = { Text("Secure", maxLines = 1) })
+                            FilterChip(selected = httpOnly, onClick = { httpOnly = !httpOnly }, label = { Text("HttpOnly", maxLines = 1) })
+                            FilterChip(selected = sameSite == "Strict", onClick = { sameSite = if (sameSite == "Strict") "Lax" else "Strict" }, label = { Text(sameSite, maxLines = 1) })
                         }
                         Button(
                             onClick = {
@@ -305,26 +365,31 @@ fun CookieEditorToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = BurpOrange, contentColor = Color(0xFF1A0900)),
                             modifier = Modifier.fillMaxWidth().height(48.dp)
-                        ) { Text("Save Cookie", fontWeight = FontWeight.Bold) }
+                        ) { Text(s.save, fontWeight = FontWeight.Bold) }
                     }
                 }
             }
             if (cookies.isEmpty()) {
-                item { EmptyStateCard(Icons.Outlined.Cookie, "No Stored Cookies", "Add cookies per domain to inspect flags or copy into sessions.") }
+                item { EmptyStateCard(Icons.Outlined.Cookie, s.cookieEmpty, s.toolCookiesSub) }
             } else {
                 items(cookies, key = { it.id }) { c ->
                     Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, BorderSubtle), modifier = Modifier.fillMaxWidth()) {
                         Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("${c.domain} — ${c.name}", style = MaterialTheme.typography.titleSmall)
-                                Text(c.value, fontFamily = MonoFontFamily, fontSize = 11.sp, color = CyberCyan, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    PillTag("Secure", if (c.secure) EmeraldOk else CoralRed)
-                                    PillTag("HttpOnly", if (c.httpOnly) EmeraldOk else AmberWarn)
-                                    PillTag("SameSite=${c.sameSite}", CyberCyan)
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                    Text("${c.domain} — ${c.name}", style = MaterialTheme.typography.titleSmall)
+                                    Text(c.value, fontFamily = MonoFontFamily, fontSize = 11.sp, color = CyberCyan, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Row(
+                                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        PillTag("Secure", if (c.secure) EmeraldOk else CoralRed)
+                                        PillTag("HttpOnly", if (c.httpOnly) EmeraldOk else AmberWarn)
+                                        PillTag("SameSite=${c.sameSite}", CyberCyan)
+                                    }
                                 }
                             }
-                            IconButton(onClick = { vm.deleteCookie(c.id) }) { Icon(Icons.Outlined.Delete, contentDescription = "Delete cookie", tint = CoralRed) }
+                            IconButton(onClick = { vm.deleteCookie(c.id) }) { Icon(Icons.Outlined.Delete, contentDescription = s.delete, tint = CoralRed) }
                         }
                     }
                 }
@@ -336,20 +401,23 @@ fun CookieEditorToolScreen(vm: MainViewModel, onBack: () -> Unit) {
 @Composable
 fun SessionManagerToolScreen(vm: MainViewModel, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
+    val s = LocalAppStrings.current
     val sessions by vm.sessionPresets.collectAsStateWithLifecycle()
     var name by remember { mutableStateOf("") }
     var headers by remember { mutableStateOf("Authorization: Bearer ") }
     var cookies by remember { mutableStateOf("") }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        ToolTopBar(title = "Session Manager", subtitle = "Named cookie & header presets for Repeater", onBack = onBack)
+        ToolTopBar(title = s.toolSessionsTitle, subtitle = s.toolSessionsSub, onBack = onBack)
         LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
                 Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.large, border = BorderStroke(1.dp, BorderSubtle)) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Preset Name (e.g. QA User A)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = headers, onValueChange = { headers = it }, label = { Text("Headers") }, textStyle = MonoCodeStyle, minLines = 2, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = cookies, onValueChange = { cookies = it }, label = { Text("Cookie Header Value") }, textStyle = MonoCodeStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(s.sessionNameLabel) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            OutlinedTextField(value = headers, onValueChange = { headers = it }, label = { Text(s.headersLabel) }, textStyle = MonoCodeStyle, minLines = 2, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(value = cookies, onValueChange = { cookies = it }, label = { Text("Cookie") }, textStyle = MonoCodeStyle, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        }
                         Button(
                             onClick = {
                                 vm.addSessionPreset(name, headers, cookies)
@@ -357,22 +425,24 @@ fun SessionManagerToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = BurpOrange, contentColor = Color(0xFF1A0900)),
                             modifier = Modifier.fillMaxWidth().height(48.dp)
-                        ) { Text("Save Session Preset", fontWeight = FontWeight.Bold) }
+                        ) { Text(s.save, fontWeight = FontWeight.Bold) }
                     }
                 }
             }
             if (sessions.isEmpty()) {
-                item { EmptyStateCard(Icons.Outlined.Key, "No Session Presets", "Save named headers/cookies and apply them in Repeater.") }
+                item { EmptyStateCard(Icons.Outlined.Key, s.sessionEmpty, s.toolSessionsSub) }
             } else {
-                items(sessions, key = { it.id }) { s ->
+                items(sessions, key = { it.id }) { preset ->
                     Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, BorderSubtle), modifier = Modifier.fillMaxWidth()) {
                         Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(s.name, style = MaterialTheme.typography.titleSmall)
-                                Text(s.headersText.ifBlank { s.cookiesText }, fontFamily = MonoFontFamily, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = CyberCyan)
+                                Text(preset.name, style = MaterialTheme.typography.titleSmall)
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                    Text(preset.headersText.ifBlank { preset.cookiesText }, fontFamily = MonoFontFamily, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = CyberCyan)
+                                }
                             }
-                            OutlinedButton(onClick = { vm.applySessionToActiveTab(s) }) { Text("Apply") }
-                            IconButton(onClick = { vm.deleteSessionPreset(s.id) }) { Icon(Icons.Outlined.Delete, contentDescription = "Delete preset", tint = CoralRed) }
+                            OutlinedButton(onClick = { vm.applySessionToActiveTab(preset) }) { Text(s.apply, maxLines = 1) }
+                            IconButton(onClick = { vm.deleteSessionPreset(preset.id) }) { Icon(Icons.Outlined.Delete, contentDescription = s.delete, tint = CoralRed) }
                         }
                     }
                 }
@@ -385,6 +455,7 @@ fun SessionManagerToolScreen(vm: MainViewModel, onBack: () -> Unit) {
 fun ReportGeneratorToolScreen(vm: MainViewModel, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
+    val s = LocalAppStrings.current
     val findings by vm.findings.collectAsStateWithLifecycle()
     val history by vm.history.collectAsStateWithLifecycle()
     val report by vm.generatedReport.collectAsStateWithLifecycle()
@@ -392,13 +463,13 @@ fun ReportGeneratorToolScreen(vm: MainViewModel, onBack: () -> Unit) {
 
     Column(modifier = Modifier.fillMaxSize()) {
         ToolTopBar(
-            title = "Report Generator",
-            subtitle = "Markdown report from findings & history",
+            title = s.toolReportsTitle,
+            subtitle = s.toolReportsSub,
             onBack = onBack,
             trailing = {
                 if (report.isNotBlank()) {
                     IconButton(onClick = { ShareHelper.shareTextFile(context, "burpdroid_report.md", report, "text/markdown") }) {
-                        Icon(Icons.Outlined.Share, contentDescription = "Share Markdown", tint = CyberCyan)
+                        Icon(Icons.Outlined.Share, contentDescription = s.share, tint = CyberCyan)
                     }
                 }
             }
@@ -412,23 +483,27 @@ fun ReportGeneratorToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                 ) {
                     Icon(Icons.Outlined.Description, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Generate Markdown (${findings.size} findings, ${selectedHistory.size} history)", fontWeight = FontWeight.Bold)
+                    Text("${s.reportGenerateBtn} (${findings.size} / ${selectedHistory.size})", fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
             if (history.isNotEmpty()) {
-                item { Text("Include History Entries (optional)", style = MaterialTheme.typography.titleSmall) }
+                item { Text(s.reportIncludeHistory, style = MaterialTheme.typography.titleSmall) }
                 items(history.take(15), key = { it.id }) { h ->
                     val checked = h.id in selectedHistory
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Checkbox(checked = checked, onCheckedChange = { c ->
                             selectedHistory = if (c) selectedHistory + h.id else selectedHistory - h.id
                         })
-                        Text("${h.method} ${h.url} (${h.statusCode})", fontFamily = MonoFontFamily, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Text("${h.method} ${h.url} (${h.statusCode})", fontFamily = MonoFontFamily, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }
             if (report.isNotBlank()) {
-                item { CodePanel(text = report, wrapLines = true) }
+                item { CodePanel(text = report, wrapLines = true, showToolbar = true, copyLabel = s.toolReportsTitle) }
+            } else {
+                item { Text(s.reportEmpty, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         }
     }
@@ -439,14 +514,18 @@ fun ExportImportToolScreen(vm: MainViewModel, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val s = LocalAppStrings.current
     val exported by vm.lastExportResult.collectAsStateWithLifecycle()
     var importJson by remember { mutableStateOf("") }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        ToolTopBar(title = "Export / Import JSON", subtitle = "History, findings, rules, scope & sessions", onBack = onBack)
+        ToolTopBar(title = s.toolExportTitle, subtitle = s.toolExportSub, onBack = onBack)
         LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Button(
                         onClick = {
                             scope.launch {
@@ -455,8 +534,8 @@ fun ExportImportToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                             }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = BurpOrange, contentColor = Color(0xFF1A0900)),
-                        modifier = Modifier.weight(1f).height(48.dp)
-                    ) { Text("Export Project", fontWeight = FontWeight.Bold) }
+                        modifier = Modifier.height(48.dp)
+                    ) { Text(s.exportProjectBtn, fontWeight = FontWeight.Bold, maxLines = 1) }
                     OutlinedButton(
                         onClick = {
                             scope.launch {
@@ -464,34 +543,39 @@ fun ExportImportToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                                 ShareHelper.shareTextFile(context, "burpdroid_rules.json", data, "application/json")
                             }
                         },
-                        modifier = Modifier.weight(1f).height(48.dp)
-                    ) { Text("Export Rules") }
+                        modifier = Modifier.height(48.dp)
+                    ) { Text(s.exportRulesBtn, maxLines = 1) }
                 }
             }
             item {
-                OutlinedTextField(
-                    value = importJson,
-                    onValueChange = { importJson = it },
-                    label = { Text("Paste JSON to import") },
-                    textStyle = MonoCodeStyle,
-                    minLines = 5,
-                    maxLines = 10,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    OutlinedTextField(
+                        value = importJson,
+                        onValueChange = { importJson = it },
+                        label = { Text(s.importJsonLabel) },
+                        textStyle = MonoCodeStyle,
+                        minLines = 5,
+                        maxLines = 10,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
                 Spacer(modifier = Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { vm.importProjectJson(importJson); importJson = "" }, modifier = Modifier.weight(1f)) {
-                        Text("Import Project JSON")
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(onClick = { vm.importProjectJson(importJson); importJson = "" }, modifier = Modifier.height(48.dp)) {
+                        Text(s.importProjectBtn, maxLines = 1)
                     }
-                    OutlinedButton(onClick = { vm.importRulesJson(importJson); importJson = "" }, modifier = Modifier.weight(1f)) {
-                        Text("Import Rules")
+                    OutlinedButton(onClick = { vm.importRulesJson(importJson); importJson = "" }, modifier = Modifier.height(48.dp)) {
+                        Text(s.importRulesBtn, maxLines = 1)
                     }
                 }
             }
             if (exported.isNotBlank()) {
                 item {
-                    Text("Last Export Preview", style = MaterialTheme.typography.titleSmall)
-                    CodePanel(text = exported.take(4000))
+                    Text(if (s.isRtl) "معاينة آخر تصدير" else "Last Export Preview", style = MaterialTheme.typography.titleSmall)
+                    CodePanel(text = exported.take(4000), language = SyntaxLanguage.JSON, showToolbar = true, copyLabel = "JSON")
                 }
             }
         }
@@ -501,21 +585,25 @@ fun ExportImportToolScreen(vm: MainViewModel, onBack: () -> Unit) {
 @Composable
 fun PluginsToolScreen(vm: MainViewModel, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
+    val s = LocalAppStrings.current
     val plugins by vm.plugins.collectAsStateWithLifecycle()
     val logs by vm.pluginLogs.collectAsStateWithLifecycle()
 
     Column(modifier = Modifier.fillMaxSize()) {
         ToolTopBar(
-            title = "In-Process Plugins",
-            subtitle = "BurpDroidPlugin hooks (no external .dex loading)",
+            title = s.toolPluginsTitle,
+            subtitle = s.toolPluginsSub,
             onBack = onBack,
             trailing = {
                 if (logs.isNotEmpty()) {
-                    OutlinedButton(onClick = { vm.clearPluginLogs() }) { Text("Clear Log") }
+                    OutlinedButton(onClick = { vm.clearPluginLogs() }) { Text(s.clear, maxLines = 1) }
                 }
             }
         )
         LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item {
+                Text(s.pluginsNotice, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             items(plugins, key = { it.plugin.id }) { state ->
                 Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.medium, border = BorderStroke(1.dp, BorderSubtle), modifier = Modifier.fillMaxWidth()) {
                     Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -523,15 +611,17 @@ fun PluginsToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("${state.plugin.name} v${state.plugin.version}", style = MaterialTheme.typography.titleSmall)
                             Text(state.plugin.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            PillTag("${state.invocationCount} calls", BurpOrange)
+                            PillTag("${state.invocationCount}", BurpOrange)
                         }
                         Switch(checked = state.enabled, onCheckedChange = { vm.togglePlugin(state.plugin.id, it) })
                     }
                 }
             }
             if (logs.isNotEmpty()) {
-                item { Text("Hook Execution Log", style = MaterialTheme.typography.titleSmall) }
-                item { CodePanel(text = logs.joinToString("\n")) }
+                item { Text(s.pluginsLogsTitle, style = MaterialTheme.typography.titleSmall) }
+                item { CodePanel(text = logs.joinToString("\n"), showToolbar = true) }
+            } else {
+                item { Text(s.pluginsNoLogs, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         }
     }

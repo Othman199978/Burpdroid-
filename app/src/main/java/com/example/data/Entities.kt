@@ -33,7 +33,10 @@ data class HttpHistoryEntity(
     val contentLength: Int = 0,
     val durationMs: Long = 0,
     val inScope: Boolean = false,
-    val source: String = "PROXY", // PROXY, REPEATER, INTRUDER, WEBVIEW
+    val source: String = "PROXY", // PROXY, REPEATER, INTRUDER, WEBVIEW, QUETTA_EXT
+    val resourceCategory: String = "OTHER", // ResourceCategory.name
+    val mimeType: String = "",
+    val sourceApp: String = "",
     val notes: String = "",
     val timestamp: Long = System.currentTimeMillis()
 )
