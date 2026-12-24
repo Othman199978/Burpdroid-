@@ -97,8 +97,11 @@ class PluginManager {
 private class HeaderAuditLoggerPlugin : BurpDroidPlugin {
     override val id = "builtin.header_logger"
     override val name = "Header Audit Logger"
-    override val version = "1.0"
-    override val description = "Logs authorization and content-type headers passing through hooks."
+    override val version = "1.1"
+    override val author = "BurpDroid Built-in"
+    override val apiVersion = "1.0"
+    override val declaredPermissions = listOf("READ_REQUEST_HEADERS", "READ_RESPONSE_HEADERS", "WRITE_PLUGIN_LOG")
+    override val description = "Logs authorization presence (never secret values) and content-type metadata passing through hooks."
 
     override fun onRequest(context: PluginMessageContext): PluginHookResult {
         val hasAuth = context.headers.keys.any { it.equals("authorization", ignoreCase = true) }
@@ -113,7 +116,10 @@ private class HeaderAuditLoggerPlugin : BurpDroidPlugin {
 private class RequestTaggingPlugin : BurpDroidPlugin {
     override val id = "builtin.qa_tagger"
     override val name = "QA Trace Header"
-    override val version = "1.0"
+    override val version = "1.1"
+    override val author = "BurpDroid Built-in"
+    override val apiVersion = "1.0"
+    override val declaredPermissions = listOf("MODIFY_REQUEST_HEADERS", "WRITE_PLUGIN_LOG")
     override val description = "Adds 'X-BurpDroid-Trace: qa' header to outgoing proxied requests."
 
     override fun onRequest(context: PluginMessageContext): PluginHookResult {

@@ -25,9 +25,11 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -39,6 +41,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import com.example.data.ProjectEntity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -292,6 +296,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     val cfg by vm.proxyConfig.collectAsStateWithLifecycle()
     val autoAnalyze by vm.autoAnalyze.collectAsStateWithLifecycle()
     val languageCode by vm.languageCode.collectAsStateWithLifecycle()
+    val darkAppTheme by vm.darkAppTheme.collectAsStateWithLifecycle()
     val syntaxLight by vm.syntaxLightTheme.collectAsStateWithLifecycle()
     val isRestoring by vm.isRestoringNetwork.collectAsStateWithLifecycle()
     val lastRestore by vm.lastRestoreReport.collectAsStateWithLifecycle()
@@ -309,6 +314,9 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     var upUser by remember(cfg) { mutableStateOf(cfg.upstreamUser) }
     var upPass by remember(cfg) { mutableStateOf(cfg.upstreamPass) }
     var newProjName by remember { mutableStateOf("") }
+    var renamingProject by remember { mutableStateOf<ProjectEntity?>(null) }
+    var renameText by remember { mutableStateOf("") }
+    var deletingProject by remember { mutableStateOf<ProjectEntity?>(null) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -351,6 +359,35 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                                 onClick = { vm.setLanguageCode("ar") },
                                 label = { Text(s.arabic, fontWeight = FontWeight.SemiBold) },
                                 modifier = Modifier.weight(1f).testTag("lang_chip_ar")
+                            )
+                        }
+                    }
+                }
+            }
+
+            // App Theme Selector (Dark / Light)
+            item {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = MaterialTheme.shapes.large,
+                    border = BorderStroke(1.dp, BorderSubtle),
+                    modifier = Modifier.fillMaxWidth().testTag("app_theme_selector_card")
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(s.appThemeTitle, style = MaterialTheme.typography.titleMedium)
+                        Text(s.appThemeSubtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            FilterChip(
+                                selected = darkAppTheme,
+                                onClick = { vm.setDarkAppTheme(true) },
+                                label = { Text(s.appThemeDark) },
+                                modifier = Modifier.weight(1f).testTag("app_theme_dark_chip")
+                            )
+                            FilterChip(
+                                selected = !darkAppTheme,
+                                onClick = { vm.setDarkAppTheme(false) },
+                                label = { Text(s.appThemeLight) },
+                                modifier = Modifier.weight(1f).testTag("app_theme_light_chip")
                             )
                         }
                     }
@@ -543,11 +580,17 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                                 Text(proj.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
+                        IconButton(onClick = {
+                            renamingProject = proj
+                            renameText = proj.name
+                        }) {
+                            Icon(Icons.Outlined.Edit, contentDescription = s.renameAction, modifier = Modifier.size(18.dp))
+                        }
                         if (isActive) {
                             PillTag(s.activeBadge, EmeraldOk)
                         } else {
                             OutlinedButton(onClick = { vm.switchProject(proj.id) }) { Text(s.switchAction) }
-                            IconButton(onClick = { vm.deleteProject(proj.id) }) {
+                            IconButton(onClick = { deletingProject = proj }) {
                                 Icon(Icons.Outlined.Delete, contentDescription = s.delete, tint = CoralRed, modifier = Modifier.size(18.dp))
                             }
                         }
@@ -555,5 +598,50 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 }
             }
         }
+    }
+
+    renamingProject?.let { proj ->
+        AlertDialog(
+            onDismissRequest = { renamingProject = null },
+            title = { Text(s.renameAction) },
+            text = {
+                OutlinedTextField(
+                    value = renameText,
+                    onValueChange = { renameText = it },
+                    label = { Text(s.newProjectName) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    vm.renameProject(proj.id, renameText, proj.description)
+                    renamingProject = null
+                }) { Text(s.save) }
+            },
+            dismissButton = {
+                TextButton(onClick = { renamingProject = null }) { Text(s.cancel) }
+            }
+        )
+    }
+
+    deletingProject?.let { proj ->
+        AlertDialog(
+            onDismissRequest = { deletingProject = null },
+            title = { Text("${s.deleteConfirmTitle} (${proj.name})") },
+            text = { Text(s.deleteConfirmProjectBody) },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = CoralRed, contentColor = Color(0xFF2B0000)),
+                    onClick = {
+                        vm.deleteProject(proj.id)
+                        deletingProject = null
+                    }
+                ) { Text(s.delete) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingProject = null }) { Text(s.cancel) }
+            }
+        )
     }
 }

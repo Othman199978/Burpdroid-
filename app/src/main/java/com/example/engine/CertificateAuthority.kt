@@ -32,6 +32,31 @@ import java.util.concurrent.ConcurrentHashMap
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
 
+data class CaHealthReport(
+    val initialized: Boolean,
+    val subjectDn: String,
+    val serialHex: String,
+    val fingerprintSha256: String,
+    val fingerprintSha1: String,
+    val validFrom: String,
+    val validUntil: String,
+    val isCurrentlyValid: Boolean,
+    val isCaBasicConstraint: Boolean,
+    val cachedLeafHostsCount: Int,
+    val keyAlgorithm: String,
+    val trustNotes: String
+)
+
+data class LeafVerificationResult(
+    val host: String,
+    val signedByRootCa: Boolean,
+    val validDates: Boolean,
+    val matchesSan: Boolean,
+    val sanEntries: List<String>,
+    val serialHex: String,
+    val detail: String
+)
+
 /**
  * Dynamic local Root CA and per-host leaf certificate generator backed by BouncyCastle 1.78.1.
  * Used exclusively for local loopback HTTPS debugging on user-owned test systems.
@@ -40,6 +65,7 @@ class CertificateAuthority(private val certsDir: File) {
 
     private val bcProvider = BouncyCastleProvider()
     private val leafCache = ConcurrentHashMap<String, SSLContext>()
+    private val leafCertCache = ConcurrentHashMap<String, X509Certificate>()
     private val secureRandom = SecureRandom()
 
     @Volatile
@@ -53,8 +79,14 @@ class CertificateAuthority(private val certsDir: File) {
     private val caKeyFile: File get() = File(certsDir, "burpdroid_ca.key")
 
     val fingerprintSha256: String
-        get() = caCertificate?.encoded?.let { bytes ->
-            val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+        get() = digestHex("SHA-256")
+
+    val fingerprintSha1: String
+        get() = digestHex("SHA-1")
+
+    private fun digestHex(algorithm: String): String =
+        caCertificate?.encoded?.let { bytes ->
+            val digest = MessageDigest.getInstance(algorithm).digest(bytes)
             digest.joinToString(":") { "%02X".format(it) }
         } ?: "Not generated"
 
@@ -63,6 +95,100 @@ class CertificateAuthority(private val certsDir: File) {
 
     val validUntil: String
         get() = caCertificate?.notAfter?.toString() ?: "—"
+
+    fun inspectHealth(): CaHealthReport {
+        val cert = caCertificate
+        if (cert == null) {
+            return CaHealthReport(
+                initialized = false,
+                subjectDn = "Not initialized",
+                serialHex = "—",
+                fingerprintSha256 = "Not generated",
+                fingerprintSha1 = "Not generated",
+                validFrom = "—",
+                validUntil = "—",
+                isCurrentlyValid = false,
+                isCaBasicConstraint = false,
+                cachedLeafHostsCount = 0,
+                keyAlgorithm = "—",
+                trustNotes = "CA not yet initialized."
+            )
+        }
+        val validNow = try {
+            cert.checkValidity()
+            true
+        } catch (_: Exception) {
+            false
+        }
+        return CaHealthReport(
+            initialized = true,
+            subjectDn = cert.subjectX500Principal.name,
+            serialHex = cert.serialNumber.toString(16).uppercase(),
+            fingerprintSha256 = fingerprintSha256,
+            fingerprintSha1 = fingerprintSha1,
+            validFrom = cert.notBefore.toString(),
+            validUntil = cert.notAfter.toString(),
+            isCurrentlyValid = validNow,
+            isCaBasicConstraint = cert.basicConstraints >= 0,
+            cachedLeafHostsCount = leafCache.size,
+            keyAlgorithm = "${cert.publicKey.algorithm} / ${cert.sigAlgName}",
+            trustNotes = "Android 7+ apps ignore user CAs by default unless configured via network_security_config or installed to the system store (e.g. Magisk module). Apps using Certificate Pinning will still reject proxy leaf certificates."
+        )
+    }
+
+    fun verifyLeafForHost(host: String): LeafVerificationResult {
+        ensureInitialized()
+        val normalized = host.lowercase().trim()
+        val rootCert = caCertificate ?: return LeafVerificationResult(
+            host = normalized,
+            signedByRootCa = false,
+            validDates = false,
+            matchesSan = false,
+            sanEntries = emptyList(),
+            serialHex = "—",
+            detail = "Root CA not initialized"
+        )
+        val leaf = leafCertCache[normalized] ?: run {
+            createHostSslContext(normalized)
+            leafCertCache[normalized]
+        } ?: return LeafVerificationResult(
+            host = normalized,
+            signedByRootCa = false,
+            validDates = false,
+            matchesSan = false,
+            sanEntries = emptyList(),
+            serialHex = "—",
+            detail = "Leaf certificate generation failed"
+        )
+
+        val signed = try {
+            leaf.verify(rootCert.publicKey)
+            true
+        } catch (_: Exception) {
+            false
+        }
+        val validDates = try {
+            leaf.checkValidity()
+            true
+        } catch (_: Exception) {
+            false
+        }
+        val sanValues = leaf.subjectAlternativeNames?.mapNotNull { entry ->
+            entry.getOrNull(1)?.toString()
+        }.orEmpty()
+        val matchesSan = sanValues.any { it.equals(normalized, ignoreCase = true) }
+        val ok = signed && validDates && matchesSan
+        return LeafVerificationResult(
+            host = normalized,
+            signedByRootCa = signed,
+            validDates = validDates,
+            matchesSan = matchesSan,
+            sanEntries = sanValues,
+            serialHex = leaf.serialNumber.toString(16).uppercase(),
+            detail = if (ok) "Verified: signed by local Root CA, dates valid, SAN matches '$normalized'."
+            else "Check failed: signed=$signed validDates=$validDates sanMatch=$matchesSan"
+        )
+    }
 
     @Synchronized
     fun ensureInitialized() {
@@ -84,6 +210,7 @@ class CertificateAuthority(private val certsDir: File) {
     fun regenerateCa() {
         if (!certsDir.exists()) certsDir.mkdirs()
         leafCache.clear()
+        leafCertCache.clear()
         generateNewCa()
     }
 
@@ -187,6 +314,7 @@ class CertificateAuthority(private val certsDir: File) {
 
         val signer = JcaContentSignerBuilder("SHA256WithRSA").setProvider(bcProvider).build(rootKey)
         val leafCert = JcaX509CertificateConverter().setProvider(bcProvider).getCertificate(builder.build(signer))
+        leafCertCache[host] = leafCert
 
         val ks = KeyStore.getInstance(KeyStore.getDefaultType())
         ks.load(null, null)

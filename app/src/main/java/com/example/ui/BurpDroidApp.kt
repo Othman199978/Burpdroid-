@@ -165,9 +165,9 @@ fun BurpDroidApp(vm: MainViewModel) {
                                 icon = { Icon(navIcon(dest, selected), contentDescription = label) },
                                 label = { Text(label, maxLines = 1) },
                                 colors = NavigationRailItemDefaults.colors(
-                                    selectedIconColor = BurpOrange,
-                                    selectedTextColor = BurpOrange,
-                                    indicatorColor = BurpOrangeDark
+                                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer
                                 ),
                                 modifier = Modifier.testTag("nav_${dest.name.lowercase()}")
                             )
@@ -200,9 +200,9 @@ fun BurpDroidApp(vm: MainViewModel) {
                                     icon = { Icon(navIcon(dest, selected), contentDescription = label) },
                                     label = { Text(label, maxLines = 1) },
                                     colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = BurpOrange,
-                                        selectedTextColor = BurpOrange,
-                                        indicatorColor = BurpOrangeDark
+                                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer
                                     ),
                                     modifier = Modifier.testTag("nav_${dest.name.lowercase()}")
                                 )
@@ -255,7 +255,7 @@ private fun GlobalWorkbenchBar(vm: MainViewModel, onRequestRestore: () -> Unit) 
     val queue by vm.interceptQueue.collectAsStateWithLifecycle()
 
     Surface(
-        color = SurfaceSlate,
+        color = MaterialTheme.colorScheme.surface,
         tonalElevation = 2.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -284,7 +284,7 @@ private fun GlobalWorkbenchBar(vm: MainViewModel, onRequestRestore: () -> Unit) 
                             text = "BurpDroid",
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp,
-                            color = BurpOrange
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -292,7 +292,7 @@ private fun GlobalWorkbenchBar(vm: MainViewModel, onRequestRestore: () -> Unit) 
                             text = "${proxyConfig.bindHost}:${proxyConfig.port}",
                             fontFamily = MonoFontFamily,
                             fontSize = 10.sp,
-                            color = TextSecondary,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1
                         )
                     }
@@ -303,9 +303,9 @@ private fun GlobalWorkbenchBar(vm: MainViewModel, onRequestRestore: () -> Unit) 
                 // Persistent Global Intercept ON/OFF pill
                 Surface(
                     onClick = { vm.setInterceptEnabled(!interceptOn) },
-                    color = if (interceptOn) AmberDark else SurfaceElevated,
+                    color = if (interceptOn) AmberDark else MaterialTheme.colorScheme.surfaceVariant,
                     shape = RoundedCornerShape(20.dp),
-                    border = BorderStroke(1.dp, if (interceptOn) AmberWarn else BorderSubtle),
+                    border = BorderStroke(1.dp, if (interceptOn) AmberWarn else MaterialTheme.colorScheme.outline),
                     modifier = Modifier.testTag("global_intercept_toggle")
                 ) {
                     Row(
@@ -316,14 +316,14 @@ private fun GlobalWorkbenchBar(vm: MainViewModel, onRequestRestore: () -> Unit) 
                         Icon(
                             imageVector = if (interceptOn) Icons.Filled.PauseCircle else Icons.Filled.PlayArrow,
                             contentDescription = if (interceptOn) s.globalInterceptOn else s.globalInterceptOff,
-                            tint = if (interceptOn) AmberWarn else TextSecondary,
+                            tint = if (interceptOn) AmberWarn else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
                             text = if (interceptOn) {
                                 if (queue.isNotEmpty()) "${s.globalInterceptOn} (${queue.size})" else s.globalInterceptOn
                             } else s.globalInterceptOff,
-                            color = if (interceptOn) AmberWarn else TextSecondary,
+                            color = if (interceptOn) AmberWarn else MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -339,14 +339,14 @@ private fun GlobalWorkbenchBar(vm: MainViewModel, onRequestRestore: () -> Unit) 
                             vm.setTrafficTabIndex(1)
                             vm.navigateTo(MainNavDestination.TRAFFIC)
                         },
-                        color = BurpOrangeDark,
+                        color = MaterialTheme.colorScheme.primaryContainer,
                         shape = RoundedCornerShape(20.dp),
-                        border = BorderStroke(1.dp, BurpOrange),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
                         modifier = Modifier.testTag("global_queue_badge")
                     ) {
                         Text(
                             text = "${queue.size} ${s.pausedSuffix}",
-                            color = BurpOrange,
+                            color = MaterialTheme.colorScheme.primary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
@@ -371,7 +371,7 @@ private fun GlobalWorkbenchBar(vm: MainViewModel, onRequestRestore: () -> Unit) 
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(BorderSubtle)
+                    .background(MaterialTheme.colorScheme.outlineVariant)
                     .padding(top = 0.5.dp)
             )
         }

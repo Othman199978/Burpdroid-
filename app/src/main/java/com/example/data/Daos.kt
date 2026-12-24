@@ -21,6 +21,9 @@ interface ProjectDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(project: ProjectEntity): Long
 
+    @Query("UPDATE projects SET name = :newName, description = :newDescription WHERE id = :id")
+    suspend fun rename(id: Long, newName: String, newDescription: String)
+
     @Query("DELETE FROM projects WHERE id = :id")
     suspend fun deleteById(id: Long)
 }
@@ -154,5 +157,26 @@ interface AuditLogDao {
     suspend fun insert(log: AuditLogEntity): Long
 
     @Query("DELETE FROM audit_logs WHERE projectId = :projectId")
+    suspend fun clearProject(projectId: Long)
+}
+
+@Dao
+interface NoteDao {
+    @Query("SELECT * FROM notes WHERE projectId = :projectId ORDER BY updatedAt DESC")
+    fun observeByProject(projectId: Long): Flow<List<NoteEntity>>
+
+    @Query("SELECT * FROM notes WHERE projectId = :projectId ORDER BY updatedAt DESC")
+    suspend fun getAllByProject(projectId: Long): List<NoteEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(note: NoteEntity): Long
+
+    @Update
+    suspend fun update(note: NoteEntity)
+
+    @Query("DELETE FROM notes WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM notes WHERE projectId = :projectId")
     suspend fun clearProject(projectId: Long)
 }

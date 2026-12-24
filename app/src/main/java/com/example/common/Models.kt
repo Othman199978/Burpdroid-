@@ -23,6 +23,7 @@ enum class IntruderMode(val title: String, val subtitle: String) {
 }
 
 enum class MatchReplaceTarget(val label: String) {
+    URL("URL"),
     REQUEST_HEADER("Req Header"),
     REQUEST_BODY("Req Body"),
     RESPONSE_HEADER("Resp Header"),
@@ -128,6 +129,18 @@ data class ParsedHttpMessage(
     val body: String
 )
 
+data class RepeaterHistoryEntry(
+    val id: String = UUID.randomUUID().toString(),
+    val method: String,
+    val url: String,
+    val headersText: String,
+    val bodyText: String,
+    val statusCode: Int?,
+    val durationMs: Long,
+    val sizeBytes: Int,
+    val timestamp: Long = System.currentTimeMillis()
+)
+
 data class RepeaterTab(
     val id: String = UUID.randomUUID().toString(),
     val title: String = "Tab",
@@ -135,6 +148,7 @@ data class RepeaterTab(
     val url: String = "http://127.0.0.1:8080/",
     val headersText: String = "Accept: application/json\nUser-Agent: BurpDroid/1.0",
     val bodyText: String = "",
+    val followRedirects: Boolean = false,
     val responseStatus: Int? = null,
     val responseReason: String = "",
     val responseHeadersText: String = "",
@@ -144,7 +158,8 @@ data class RepeaterTab(
     val errorMessage: String? = null,
     val scopeBlocked: Boolean = false,
     val isSending: Boolean = false,
-    val sourceHistoryId: Long? = null
+    val sourceHistoryId: Long? = null,
+    val requestHistory: List<RepeaterHistoryEntry> = emptyList()
 )
 
 data class IntruderResultRow(
@@ -189,7 +204,10 @@ data class SiteMapPathItem(
     val path: String,
     val methods: Set<String>,
     val count: Int,
-    val lastStatus: Int
+    val lastStatus: Int,
+    val contentTypes: Set<String> = emptySet(),
+    val lastObserved: Long = 0L,
+    val sourceApps: Set<String> = emptySet()
 )
 
 /**
@@ -215,6 +233,9 @@ interface BurpDroidPlugin {
     val name: String
     val version: String
     val description: String
+    val author: String get() = "BurpDroid Built-in"
+    val declaredPermissions: List<String> get() = emptyList()
+    val apiVersion: String get() = "1.0"
     fun onRequest(context: PluginMessageContext): PluginHookResult? = null
     fun onResponse(context: PluginMessageContext): PluginHookResult? = null
 }

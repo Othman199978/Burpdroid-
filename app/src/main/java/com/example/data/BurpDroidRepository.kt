@@ -67,6 +67,10 @@ class BurpDroidRepository(
         db.auditLogDao().observeByProject(pid)
     }
 
+    val notes: Flow<List<NoteEntity>> = activeProjectId.flatMapLatest { pid ->
+        db.noteDao().observeByProject(pid)
+    }
+
     suspend fun ensureDefaultProject() {
         if (db.projectDao().count() == 0) {
             val id = db.projectDao().insert(
@@ -83,6 +87,11 @@ class BurpDroidRepository(
     }
 
     fun switchProject(id: Long) = prefs.setActiveProjectId(id)
+
+    suspend fun renameProject(id: Long, newName: String, newDescription: String = "") {
+        if (newName.isBlank()) return
+        db.projectDao().rename(id, newName.trim(), newDescription.trim())
+    }
 
     suspend fun deleteProject(id: Long) {
         if (id == activeProjectId.value) return
@@ -212,6 +221,15 @@ class BurpDroidRepository(
 
     suspend fun clearAuditLogs() = db.auditLogDao().clearProject(activeProjectId.value)
 
+    // --- Notes & Evidence ---
+    suspend fun addNote(note: NoteEntity): Long =
+        db.noteDao().insert(note.copy(projectId = activeProjectId.value, updatedAt = System.currentTimeMillis()))
+
+    suspend fun updateNote(note: NoteEntity) =
+        db.noteDao().update(note.copy(updatedAt = System.currentTimeMillis()))
+
+    suspend fun deleteNote(id: Long) = db.noteDao().deleteById(id)
+
     // --- Export / Import JSON ---
 
     suspend fun exportProjectJson(): String {
@@ -221,9 +239,10 @@ class BurpDroidRepository(
         val sessions = db.sessionPresetDao().getAllByProject(pid)
         val findingsList = db.findingDao().getAllByProject(pid)
         val historyList = db.historyDao().getAllByProject(pid)
+        val notesList = db.noteDao().getAllByProject(pid)
 
         val root = buildJsonObject {
-            put("schema", "burpdroid-export-v1")
+            put("schema", "burpdroid-export-v2")
             put("exportedAt", System.currentTimeMillis())
             put("scope", buildJsonArray {
                 scope.forEach { r ->
@@ -271,6 +290,21 @@ class BurpDroidRepository(
                         put("url", f.url)
                         put("evidence", f.evidence)
                         put("recommendation", f.recommendation)
+                        put("confidence", f.confidence)
+                        put("owaspCategory", f.owaspCategory)
+                        put("cweId", f.cweId)
+                    })
+                }
+            })
+            put("notes", buildJsonArray {
+                notesList.forEach { n ->
+                    add(buildJsonObject {
+                        put("title", n.title)
+                        put("contentMarkdown", n.contentMarkdown)
+                        put("tags", n.tags)
+                        put("attachmentUri", n.attachmentUri)
+                        put("createdAt", n.createdAt)
+                        put("updatedAt", n.updatedAt)
                     })
                 }
             })
@@ -419,10 +453,25 @@ class BurpDroidRepository(
                     host = o["host"]?.jsonPrimitive?.contentOrNull ?: "",
                     url = o["url"]?.jsonPrimitive?.contentOrNull ?: "",
                     evidence = o["evidence"]?.jsonPrimitive?.contentOrNull ?: "",
-                    recommendation = o["recommendation"]?.jsonPrimitive?.contentOrNull ?: ""
+                    recommendation = o["recommendation"]?.jsonPrimitive?.contentOrNull ?: "",
+                    confidence = o["confidence"]?.jsonPrimitive?.contentOrNull ?: "MEDIUM",
+                    owaspCategory = o["owaspCategory"]?.jsonPrimitive?.contentOrNull ?: "",
+                    cweId = o["cweId"]?.jsonPrimitive?.contentOrNull ?: ""
                 )
             )
             findingsCount++
+        }
+        (root["notes"] as? JsonArray)?.forEach { el ->
+            val o = el.jsonObject
+            db.noteDao().insert(
+                NoteEntity(
+                    projectId = pid,
+                    title = o["title"]?.jsonPrimitive?.contentOrNull ?: "Note",
+                    contentMarkdown = o["contentMarkdown"]?.jsonPrimitive?.contentOrNull ?: "",
+                    tags = o["tags"]?.jsonPrimitive?.contentOrNull ?: "",
+                    attachmentUri = o["attachmentUri"]?.jsonPrimitive?.contentOrNull ?: ""
+                )
+            )
         }
         (root["history"] as? JsonArray)?.forEach { el ->
             val o = el.jsonObject

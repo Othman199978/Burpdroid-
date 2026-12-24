@@ -54,6 +54,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.common.IntruderMode
 import com.example.common.ScopeEngine
+import com.example.engine.PayloadGenerators
+import com.example.engine.PayloadProcessingRule
 import com.example.ui.MainViewModel
 import com.example.ui.components.PillTag
 import com.example.ui.components.ScopeBadge
@@ -86,6 +88,7 @@ fun IntruderToolScreen(vm: MainViewModel, onBack: () -> Unit) {
     val results by vm.intruderResults.collectAsStateWithLifecycle()
     val statusMsg by vm.intruderStatus.collectAsStateWithLifecycle()
     val scopeBlocked by vm.intruderScopeBlocked.collectAsStateWithLifecycle()
+    val canResume by vm.intruderCanResume.collectAsStateWithLifecycle()
 
     var mode by remember { mutableStateOf(IntruderMode.SINGLE_POSITION) }
     var wordlist1 by remember { mutableStateOf("item1\nitem2\nitem3") }
@@ -93,6 +96,10 @@ fun IntruderToolScreen(vm: MainViewModel, onBack: () -> Unit) {
     var concurrencyStr by remember { mutableStateOf("3") }
     var delayMsStr by remember { mutableStateOf("100") }
     var statusFilter by remember { mutableStateOf("") }
+    var prefixRule by remember { mutableStateOf("") }
+    var suffixRule by remember { mutableStateOf("") }
+    var urlEncodeRule by remember { mutableStateOf(false) }
+    var b64EncodeRule by remember { mutableStateOf(false) }
 
     val eval = remember(url, scopeRules) {
         ScopeEngine.evaluate(url.replace(Regex("§([^§]*)§"), "$1"), scopeRules)
@@ -148,6 +155,24 @@ fun IntruderToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("intruder_url_input")
                     )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        OutlinedButton(onClick = { vm.updateIntruderTemplate(method, "${url}§val§", headers, body) }) {
+                            Text("+ §val§", maxLines = 1)
+                        }
+                        OutlinedButton(onClick = { wordlist1 = PayloadGenerators.numbers(1, 20).joinToString("\n") }) {
+                            Text("Gen 1..20", maxLines = 1)
+                        }
+                        OutlinedButton(onClick = { wordlist1 = PayloadGenerators.dates("2026-01-01", 7).joinToString("\n") }) {
+                            Text("Gen Dates", maxLines = 1)
+                        }
+                        OutlinedButton(onClick = { wordlist1 = PayloadGenerators.runtimeTokens(5).joinToString("\n") }) {
+                            Text("Gen UUIDs", maxLines = 1)
+                        }
+                    }
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
@@ -233,6 +258,23 @@ fun IntruderToolScreen(vm: MainViewModel, onBack: () -> Unit) {
             }
 
             item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        OutlinedTextField(value = prefixRule, onValueChange = { prefixRule = it }, label = { Text("Prefix") }, singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = suffixRule, onValueChange = { suffixRule = it }, label = { Text("Suffix") }, singleLine = true, modifier = Modifier.weight(1f))
+                    }
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(selected = urlEncodeRule, onClick = { urlEncodeRule = !urlEncodeRule }, label = { Text("URL Encode", maxLines = 1) })
+                    FilterChip(selected = b64EncodeRule, onClick = { b64EncodeRule = !b64EncodeRule }, label = { Text("Base64 Encode", maxLines = 1) })
+                }
+            }
+
+            item {
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -249,7 +291,13 @@ fun IntruderToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                                     mode = mode,
                                     payloadLists = lists,
                                     concurrency = concurrencyStr.toIntOrNull() ?: 3,
-                                    rateDelayMs = delayMsStr.toLongOrNull() ?: 100L
+                                    rateDelayMs = delayMsStr.toLongOrNull() ?: 100L,
+                                    processingRule = PayloadProcessingRule(
+                                        prefix = prefixRule,
+                                        suffix = suffixRule,
+                                        urlEncode = urlEncodeRule,
+                                        base64Encode = b64EncodeRule
+                                    )
                                 )
                             }
                         },
@@ -263,6 +311,11 @@ fun IntruderToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(if (isRunning) s.intruderStopBtn else s.intruderStartBtn, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
+                    if (canResume && !isRunning) {
+                        OutlinedButton(onClick = { vm.resumeIntruder() }, modifier = Modifier.height(48.dp)) {
+                            Text("Resume", maxLines = 1)
+                        }
+                    }
                     OutlinedButton(onClick = { vm.clearIntruder() }, modifier = Modifier.height(48.dp)) {
                         Text(s.clear, maxLines = 1)
                     }
@@ -272,6 +325,12 @@ fun IntruderToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                             modifier = Modifier.height(48.dp)
                         ) {
                             Text(s.intruderExportCsv, maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = { ShareHelper.shareTextFile(context, "intruder_results.json", vm.exportIntruderJson(), "application/json") },
+                            modifier = Modifier.height(48.dp)
+                        ) {
+                            Text("JSON", maxLines = 1)
                         }
                     }
                 }

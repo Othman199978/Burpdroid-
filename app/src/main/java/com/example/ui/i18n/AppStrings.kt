@@ -351,6 +351,31 @@ interface AppStrings {
     val toastNetworkRestoreFailed: String
     val toastInterceptEnabled: String
     val toastInterceptDisabled: String
+    // Master Spec additions
+    val appThemeTitle: String
+    val appThemeSubtitle: String
+    val appThemeDark: String
+    val appThemeLight: String
+    val renameAction: String
+    val deleteConfirmTitle: String
+    val deleteConfirmProjectBody: String
+    val toolLoggerTitle: String
+    val toolLoggerSub: String
+    val toolGlobalSearchTitle: String
+    val toolGlobalSearchSub: String
+    val toolNotesTitle: String
+    val toolNotesSub: String
+    val toolApiWorkspaceTitle: String
+    val toolApiWorkspaceSub: String
+    val toolSessionInspectorTitle: String
+    val toolSessionInspectorSub: String
+    val toolWorkflowsTitle: String
+    val toolWorkflowsSub: String
+    val caVerifyLeafBtn: String
+    val caVerifyHostHint: String
+    val duplicateTab: String
+    val followRedirects: String
+    val requestHistoryLabel: String
 
     companion object {
         val EN: AppStrings = object : AppStrings {
@@ -688,6 +713,30 @@ interface AppStrings {
             override val toastNetworkRestoreFailed = "Network restoration incomplete"
             override val toastInterceptEnabled = "Intercept ON — holding requests"
             override val toastInterceptDisabled = "Intercept OFF — passing traffic"
+            override val appThemeTitle = "App Theme"
+            override val appThemeSubtitle = "Switch between BurpSuite Dark and clean Light workbench modes."
+            override val appThemeDark = "Dark"
+            override val appThemeLight = "Light"
+            override val renameAction = "Rename"
+            override val deleteConfirmTitle = "Delete Project?"
+            override val deleteConfirmProjectBody = "This permanently removes this project's captured history, scope rules, findings, and notes."
+            override val toolLoggerTitle = "Traffic Logger"
+            override val toolLoggerSub = "Unified HTTP, WS & audit stream"
+            override val toolGlobalSearchTitle = "Global Search"
+            override val toolGlobalSearchSub = "Search history, findings & notes"
+            override val toolNotesTitle = "Notes & Evidence"
+            override val toolNotesSub = "Markdown notes & photo links"
+            override val toolApiWorkspaceTitle = "API Workspace"
+            override val toolApiWorkspaceSub = "Grouped endpoints & OpenAPI"
+            override val toolSessionInspectorTitle = "Session Inspector"
+            override val toolSessionInspectorSub = "Auth headers & cookie diff"
+            override val toolWorkflowsTitle = "Workflows"
+            override val toolWorkflowsSub = "Reusable local QA sequences"
+            override val caVerifyLeafBtn = "Verify Leaf"
+            override val caVerifyHostHint = "Hostname (e.g. localhost)"
+            override val duplicateTab = "Duplicate"
+            override val followRedirects = "Follow Redirects"
+            override val requestHistoryLabel = "Tab History"
         }
 
         val AR: AppStrings = object : AppStrings {
@@ -1025,6 +1074,30 @@ interface AppStrings {
             override val toastNetworkRestoreFailed = "فشلت استعادة بعض إعدادات الشبكة"
             override val toastInterceptEnabled = "الاعتراض مُفعَّل — إيقاف الطلبات مؤقتاً"
             override val toastInterceptDisabled = "الاعتراض متوقف — تمرير الحركة"
+            override val appThemeTitle = "سمة التطبيق"
+            override val appThemeSubtitle = "التبديل بين الوضع الداكن الاحترافي والوضع الفاتح."
+            override val appThemeDark = "داكن"
+            override val appThemeLight = "فاتح"
+            override val renameAction = "إعادة تسمية"
+            override val deleteConfirmTitle = "حذف المشروع؟"
+            override val deleteConfirmProjectBody = "سيؤدي هذا إلى حذف سجل المشروع وقواعد النطاق والنتائج والملاحظات نهائياً."
+            override val toolLoggerTitle = "مسجّل الأحداث"
+            override val toolLoggerSub = "سجل موحّد لـ HTTP و WS والتدقيق"
+            override val toolGlobalSearchTitle = "البحث الشامل"
+            override val toolGlobalSearchSub = "البحث في السجل والنتائج والملاحظات"
+            override val toolNotesTitle = "الملاحظات والأدلة"
+            override val toolNotesSub = "ملاحظات Markdown ومرفقات الصور"
+            override val toolApiWorkspaceTitle = "مساحة API"
+            override val toolApiWorkspaceSub = "تجميع النقاط واستيراد OpenAPI"
+            override val toolSessionInspectorTitle = "فاحص الجلسات"
+            override val toolSessionInspectorSub = "تحليل ترويسات المصادقة والكوكيز"
+            override val toolWorkflowsTitle = "سير العمل"
+            override val toolWorkflowsSub = "تسلسلات فحص محلية قابلة لإعادة الاستخدام"
+            override val caVerifyLeafBtn = "فحص الشهادة"
+            override val caVerifyHostHint = "اسم المضيف (مثال: localhost)"
+            override val duplicateTab = "نسخ التبويب"
+            override val followRedirects = "تتبع التحويلات"
+            override val requestHistoryLabel = "سجل التبويب"
         }
 
         fun forCode(code: String): AppStrings = if (code.lowercase().startsWith("ar")) AR else EN

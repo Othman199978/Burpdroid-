@@ -27,6 +27,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -150,6 +151,9 @@ fun RepeaterScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                 IconButton(onClick = { vm.addRepeaterTab() }, modifier = Modifier.testTag("repeater_add_tab")) {
                     Icon(Icons.Outlined.Add, contentDescription = s.newTab, tint = BurpOrange)
                 }
+                IconButton(onClick = { vm.duplicateRepeaterTab(activeIdx) }, modifier = Modifier.testTag("repeater_duplicate_tab")) {
+                    Icon(Icons.Outlined.ContentCopy, contentDescription = s.duplicateTab, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 IconButton(onClick = { showImportDialog = true }, modifier = Modifier.testTag("repeater_import_openapi")) {
                     Icon(Icons.Outlined.FileUpload, contentDescription = s.importOpenApi, tint = CyberCyan)
                 }
@@ -199,6 +203,60 @@ fun RepeaterScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                                     }
                                 )
                             }
+                        }
+                    }
+                    FilterChip(
+                        selected = tab.followRedirects,
+                        onClick = { vm.toggleRepeaterFollowRedirects() },
+                        label = { Text(s.followRedirects, maxLines = 1) },
+                        modifier = Modifier.testTag("repeater_redirects_chip")
+                    )
+                    OutlinedButton(
+                        onClick = { vm.sendRawToIntruder(tab.method, tab.url, tab.headersText, tab.bodyText) },
+                        modifier = Modifier.testTag("repeater_send_intruder_btn")
+                    ) {
+                        Icon(Icons.Outlined.Tune, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(s.sendToIntruder, maxLines = 1)
+                    }
+                    if (tab.bodyText.isNotEmpty()) {
+                        val len = tab.bodyText.toByteArray(Charsets.UTF_8).size
+                        Text(
+                            text = "Content-Length: $len B",
+                            fontFamily = MonoFontFamily,
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+            if (tab.requestHistory.isNotEmpty()) {
+                item {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                    ) {
+                        Text(
+                            text = "${s.requestHistoryLabel}:",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        tab.requestHistory.take(8).forEachIndexed { hIdx, h ->
+                            FilterChip(
+                                selected = false,
+                                onClick = { vm.restoreRepeaterHistoryEntry(h) },
+                                label = {
+                                    Text(
+                                        text = "#${tab.requestHistory.size - hIdx} ${h.method} ${h.statusCode ?: "ERR"} (${h.durationMs}ms)",
+                                        fontFamily = MonoFontFamily,
+                                        fontSize = 10.sp,
+                                        maxLines = 1
+                                    )
+                                }
+                            )
                         }
                     }
                 }

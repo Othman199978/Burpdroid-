@@ -5,10 +5,31 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import java.security.KeyFactory
+import java.security.MessageDigest
+import java.security.Signature
+import java.security.spec.X509EncodedKeySpec
 import java.text.SimpleDateFormat
+import java.util.Base64
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
+
+enum class JwtSignatureStatus(val label: String) {
+    UNVERIFIED("Not Verified"),
+    VALID("Signature VALID"),
+    INVALID("Signature INVALID"),
+    UNSUPPORTED("Unsupported Algorithm"),
+    ERROR("Verification Error")
+}
+
+data class JwtVerificationResult(
+    val status: JwtSignatureStatus,
+    val algorithm: String,
+    val detail: String
+)
 
 data class JwtClaim(
     val key: String,
@@ -149,6 +170,92 @@ object JwtInspector {
             claims = claims,
             warnings = warnings
         )
+    }
+
+    /**
+     * Performs real cryptographic verification using a user-supplied secret (HS256/384/512)
+     * or X.509 PEM public key (RS256/384/512). Never logs the secret or fabricates validity.
+     */
+    fun verifySignature(tokenInput: String, secretOrPublicKeyPem: String): JwtVerificationResult {
+        val cleaned = tokenInput.trim().removePrefix("Bearer ").removePrefix("bearer ").trim()
+        val parts = cleaned.split(".")
+        if (parts.size != 3) {
+            return JwtVerificationResult(JwtSignatureStatus.ERROR, "unknown", "Token must contain 3 segments.")
+        }
+        val info = inspect(cleaned)
+        if (!info.validFormat) {
+            return JwtVerificationResult(JwtSignatureStatus.ERROR, "unknown", info.error ?: "Invalid JWT format.")
+        }
+        val alg = info.algorithm.uppercase(Locale.US)
+        if (alg == "NONE") {
+            return JwtVerificationResult(JwtSignatureStatus.INVALID, alg, "Algorithm 'none' has no cryptographic signature.")
+        }
+        if (secretOrPublicKeyPem.isBlank()) {
+            return JwtVerificationResult(JwtSignatureStatus.UNVERIFIED, alg, "Provide a secret (HMAC) or PEM public key (RSA) to verify.")
+        }
+
+        val signingInput = "${parts[0]}.${parts[1]}".toByteArray(Charsets.US_ASCII)
+        val sigBytes = try {
+            val s = parts[2].trim()
+            val padded = when (s.length % 4) { 2 -> "$s=="; 3 -> "$s="; else -> s }
+            Base64.getUrlDecoder().decode(padded)
+        } catch (_: Exception) {
+            return JwtVerificationResult(JwtSignatureStatus.ERROR, alg, "Invalid Base64URL signature segment.")
+        }
+
+        return try {
+            when (alg) {
+                "HS256", "HS384", "HS512" -> {
+                    val jcaAlg = when (alg) {
+                        "HS256" -> "HmacSHA256"
+                        "HS384" -> "HmacSHA384"
+                        else -> "HmacSHA512"
+                    }
+                    val mac = Mac.getInstance(jcaAlg)
+                    mac.init(SecretKeySpec(secretOrPublicKeyPem.toByteArray(Charsets.UTF_8), jcaAlg))
+                    val expected = mac.doFinal(signingInput)
+                    val ok = MessageDigest.isEqual(expected, sigBytes)
+                    JwtVerificationResult(
+                        status = if (ok) JwtSignatureStatus.VALID else JwtSignatureStatus.INVALID,
+                        algorithm = alg,
+                        detail = if (ok) "HMAC signature verified with supplied secret." else "HMAC signature mismatch."
+                    )
+                }
+                "RS256", "RS384", "RS512" -> {
+                    val jcaAlg = when (alg) {
+                        "RS256" -> "SHA256withRSA"
+                        "RS384" -> "SHA384withRSA"
+                        else -> "SHA512withRSA"
+                    }
+                    val pemBody = secretOrPublicKeyPem
+                        .replace("-----BEGIN PUBLIC KEY-----", "")
+                        .replace("-----END PUBLIC KEY-----", "")
+                        .replace(Regex("\\s+"), "")
+                    val keyBytes = Base64.getDecoder().decode(pemBody)
+                    val pubKey = KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(keyBytes))
+                    val verifier = Signature.getInstance(jcaAlg)
+                    verifier.initVerify(pubKey)
+                    verifier.update(signingInput)
+                    val ok = verifier.verify(sigBytes)
+                    JwtVerificationResult(
+                        status = if (ok) JwtSignatureStatus.VALID else JwtSignatureStatus.INVALID,
+                        algorithm = alg,
+                        detail = if (ok) "RSA signature verified with supplied public key." else "RSA signature mismatch."
+                    )
+                }
+                else -> JwtVerificationResult(
+                    status = JwtSignatureStatus.UNSUPPORTED,
+                    algorithm = alg,
+                    detail = "Local verification currently supports HS256/HS384/HS512 and RS256/RS384/RS512."
+                )
+            }
+        } catch (e: Exception) {
+            JwtVerificationResult(
+                status = JwtSignatureStatus.ERROR,
+                algorithm = alg,
+                detail = "Verification failed: ${e.javaClass.simpleName}"
+            )
+        }
     }
 
     private fun formatUtc(epochSeconds: Long): String {

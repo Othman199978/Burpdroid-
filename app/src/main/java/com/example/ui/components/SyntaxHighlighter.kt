@@ -17,6 +17,7 @@ enum class SyntaxLanguage(val label: String) {
     JSON("JSON"),
     JAVASCRIPT("JS"),
     CSS("CSS"),
+    URL_ENCODED("URL"),
     PLAIN("Text")
 }
 
@@ -118,12 +119,14 @@ object SyntaxHighlighter {
     private val CSS_PROP_REGEX = Regex("""([a-zA-Z\-]+)\s*:""")
     private val CSS_COMMENT_REGEX = Regex("""/\*[\s\S]*?\*/""")
     private val IDENT_REGEX = Regex("""\b[a-zA-Z_$][a-zA-Z0-9_$]*\b""")
+    private val PERCENT_ESCAPE_REGEX = Regex("""%[0-9a-fA-F]{2}""")
     private val PUNCT_REGEX = Regex("""[{}()\[\];:,]""")
 
     fun detectLanguage(text: String, contentType: String = ""): SyntaxLanguage {
         val ct = contentType.lowercase()
         val trimmed = text.trimStart()
         return when {
+            ct.contains("x-www-form-urlencoded") -> SyntaxLanguage.URL_ENCODED
             ct.contains("json") -> SyntaxLanguage.JSON
             ct.contains("html") -> SyntaxLanguage.HTML
             ct.contains("xml") || ct.contains("svg") -> SyntaxLanguage.XML
@@ -141,8 +144,14 @@ object SyntaxHighlighter {
             trimmed.startsWith("<?xml") || (trimmed.startsWith("<") && trimmed.contains("</")) -> SyntaxLanguage.XML
             trimmed.contains("function ") || trimmed.contains("const ") || trimmed.contains("let ") -> SyntaxLanguage.JAVASCRIPT
             trimmed.contains("{") && trimmed.contains("}") && trimmed.contains(":") && !trimmed.contains("\"") -> SyntaxLanguage.CSS
+            looksUrlEncoded(trimmed) -> SyntaxLanguage.URL_ENCODED
             else -> SyntaxLanguage.PLAIN
         }
+    }
+
+    private fun looksUrlEncoded(text: String): Boolean {
+        if (text.contains('\n') || text.contains(' ') || !text.contains('=')) return false
+        return Regex("""^[A-Za-z0-9_.\-%+\[\]]+=[^&\s]*(&[A-Za-z0-9_.\-%+\[\]]+=[^&\s]*)*$""").matches(text)
     }
 
     fun highlight(
@@ -167,6 +176,7 @@ object SyntaxHighlighter {
                 SyntaxLanguage.JAVASCRIPT -> applyJavaScript(this, head, palette)
                 SyntaxLanguage.CSS -> applyCss(this, head, palette)
                 SyntaxLanguage.HTTP -> applyHttp(this, head, palette)
+                SyntaxLanguage.URL_ENCODED -> applyUrlEncoded(this, head, palette)
                 SyntaxLanguage.PLAIN, SyntaxLanguage.AUTO -> applyUrls(this, head, palette)
             }
         }
@@ -182,6 +192,37 @@ object SyntaxHighlighter {
     private fun applyUrls(builder: AnnotatedString.Builder, text: String, p: SyntaxPalette) {
         URL_REGEX.findAll(text).forEach { m ->
             builder.addStyle(SpanStyle(color = p.url), m.range.first, m.range.last + 1)
+        }
+    }
+
+    private fun applyUrlEncoded(builder: AnnotatedString.Builder, text: String, p: SyntaxPalette, offset: Int = 0) {
+        var idx = 0
+        while (idx <= text.length) {
+            val amp = text.indexOf('&', idx)
+            val pairEnd = if (amp >= 0) amp else text.length
+            val pair = text.substring(idx, pairEnd)
+            val eq = pair.indexOf('=')
+            if (eq >= 0) {
+                if (eq > 0) {
+                    builder.addStyle(
+                        SpanStyle(color = p.attribute, fontWeight = FontWeight.Medium),
+                        offset + idx,
+                        offset + idx + eq
+                    )
+                }
+                builder.addStyle(SpanStyle(color = p.punctuation), offset + idx + eq, offset + idx + eq + 1)
+                if (idx + eq + 1 < pairEnd) {
+                    builder.addStyle(SpanStyle(color = p.string), offset + idx + eq + 1, offset + pairEnd)
+                }
+            } else if (pair.isNotEmpty()) {
+                builder.addStyle(SpanStyle(color = p.attribute), offset + idx, offset + pairEnd)
+            }
+            if (amp < 0) break
+            builder.addStyle(SpanStyle(color = p.keyword, fontWeight = FontWeight.Bold), offset + amp, offset + amp + 1)
+            idx = amp + 1
+        }
+        PERCENT_ESCAPE_REGEX.findAll(text).forEach { m ->
+            builder.addStyle(SpanStyle(color = p.number, fontWeight = FontWeight.SemiBold), offset + m.range.first, offset + m.range.last + 1)
         }
     }
 
@@ -362,6 +403,7 @@ object SyntaxHighlighter {
                     SyntaxLanguage.HTML, SyntaxLanguage.XML -> applyMarkupOffset(builder, body, p, bodyStart)
                     SyntaxLanguage.JAVASCRIPT -> applyJavaScript(builder, body, p, bodyStart)
                     SyntaxLanguage.CSS -> applyCss(builder, body, p, bodyStart)
+                    SyntaxLanguage.URL_ENCODED -> applyUrlEncoded(builder, body, p, bodyStart)
                     else -> URL_REGEX.findAll(body).forEach { m ->
                         builder.addStyle(SpanStyle(color = p.url), bodyStart + m.range.first, bodyStart + m.range.last + 1)
                     }

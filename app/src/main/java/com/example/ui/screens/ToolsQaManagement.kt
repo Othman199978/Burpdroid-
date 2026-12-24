@@ -151,12 +151,18 @@ fun FindingsToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                             Row(
                                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 SeverityBadge(f.severity)
                                 PillTag(f.category, CyberCyan)
+                                PillTag("Conf: ${f.confidence}", AmberWarn)
+                                if (f.cweId.isNotBlank()) PillTag(f.cweId, BurpOrange)
+                                if (f.owaspCategory.isNotBlank()) PillTag(f.owaspCategory, EmeraldOk)
                             }
                             Text(f.title, style = MaterialTheme.typography.titleSmall)
+                            if (f.explanation.isNotBlank()) {
+                                Text(f.explanation, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                 Text(
                                     f.url,
@@ -189,6 +195,7 @@ fun MatchReplaceToolScreen(vm: MainViewModel, onBack: () -> Unit) {
     val s = LocalAppStrings.current
     val rules by vm.matchReplaceRules.collectAsStateWithLifecycle()
     val events by vm.matchReplaceEvents.collectAsStateWithLifecycle()
+    val hitCounts by vm.matchReplaceHitCounts.collectAsStateWithLifecycle()
 
     var name by remember { mutableStateOf("") }
     var target by remember { mutableStateOf(MatchReplaceTarget.REQUEST_HEADER) }
@@ -285,9 +292,11 @@ fun MatchReplaceToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                     ) {
                         Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text(rule.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     if (rule.isRegex) PillTag("REGEX", AmberWarn)
+                                    val hits = hitCounts[rule.id] ?: 0
+                                    if (hits > 0) PillTag("×$hits", EmeraldOk)
                                 }
                                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                     Text("${rule.pattern} → ${rule.replacement}", fontFamily = MonoFontFamily, fontSize = 11.sp, color = CyberCyan, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -459,7 +468,53 @@ fun ReportGeneratorToolScreen(vm: MainViewModel, onBack: () -> Unit) {
     val findings by vm.findings.collectAsStateWithLifecycle()
     val history by vm.history.collectAsStateWithLifecycle()
     val report by vm.generatedReport.collectAsStateWithLifecycle()
+    val reportFormat by vm.generatedReportFormat.collectAsStateWithLifecycle()
+    var selectedFormat by remember { mutableStateOf("MD") }
     var selectedHistory by remember { mutableStateOf(setOf<Long>()) }
+
+    val shareCurrentReport = {
+        val (ext, mime) = when (reportFormat) {
+            "HTML" -> "html" to "text/html"
+            "JSON" -> "json" to "application/json"
+            "CSV" -> "csv" to "text/csv"
+            else -> "md" to "text/markdown"
+        }
+        ShareHelper.shareTextFile(context, "burpdroid_report.$ext", report, mime)
+    }
+
+    val exportPdf: () -> Unit = {
+        val text = report.ifBlank {
+            vm.generateReport("MD", emptySet(), selectedHistory)
+            vm.generatedReport.value
+        }
+        try {
+            val doc = android.graphics.pdf.PdfDocument()
+            val paint = android.graphics.Paint().apply {
+                textSize = 9f
+                typeface = android.graphics.Typeface.MONOSPACE
+                color = android.graphics.Color.BLACK
+            }
+            val lines = text.lines().flatMap { if (it.length <= 92) listOf(it) else it.chunked(92) }
+            val perPage = 62
+            val pageChunks = lines.chunked(perPage).ifEmpty { listOf(listOf("BurpDroid Report (empty)")) }
+            pageChunks.forEachIndexed { idx, chunk ->
+                val info = android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, idx + 1).create()
+                val page = doc.startPage(info)
+                var y = 38f
+                chunk.forEach { ln ->
+                    page.canvas.drawText(ln, 28f, y, paint)
+                    y += 12.5f
+                }
+                doc.finishPage(page)
+            }
+            val outBytes = java.io.ByteArrayOutputStream()
+            doc.writeTo(outBytes)
+            doc.close()
+            ShareHelper.shareBinaryFile(context, "burpdroid_report.pdf", outBytes.toByteArray(), "application/pdf")
+        } catch (e: Exception) {
+            vm.showToast(e.message ?: "PDF export failed")
+        }
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         ToolTopBar(
@@ -468,7 +523,7 @@ fun ReportGeneratorToolScreen(vm: MainViewModel, onBack: () -> Unit) {
             onBack = onBack,
             trailing = {
                 if (report.isNotBlank()) {
-                    IconButton(onClick = { ShareHelper.shareTextFile(context, "burpdroid_report.md", report, "text/markdown") }) {
+                    IconButton(onClick = shareCurrentReport) {
                         Icon(Icons.Outlined.Share, contentDescription = s.share, tint = CyberCyan)
                     }
                 }
@@ -476,14 +531,32 @@ fun ReportGeneratorToolScreen(vm: MainViewModel, onBack: () -> Unit) {
         )
         LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
-                Button(
-                    onClick = { vm.generateMarkdownReport(emptySet(), selectedHistory) },
-                    colors = ButtonDefaults.buttonColors(containerColor = BurpOrange, contentColor = Color(0xFF1A0900)),
-                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(Icons.Outlined.Description, contentDescription = null)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("${s.reportGenerateBtn} (${findings.size} / ${selectedHistory.size})", fontWeight = FontWeight.Bold, maxLines = 1)
+                    listOf("MD", "HTML", "JSON", "CSV").forEach { fmt ->
+                        FilterChip(selected = selectedFormat == fmt, onClick = { selectedFormat = fmt }, label = { Text(fmt, maxLines = 1) })
+                    }
+                }
+            }
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = { vm.generateReport(selectedFormat, emptySet(), selectedHistory) },
+                        colors = ButtonDefaults.buttonColors(containerColor = BurpOrange, contentColor = Color(0xFF1A0900)),
+                        modifier = Modifier.height(48.dp)
+                    ) {
+                        Icon(Icons.Outlined.Description, contentDescription = null)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Generate $selectedFormat (${findings.size}/${selectedHistory.size})", fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                    OutlinedButton(onClick = exportPdf, modifier = Modifier.height(48.dp)) {
+                        Text("Export PDF", maxLines = 1)
+                    }
                 }
             }
             if (history.isNotEmpty()) {
@@ -608,14 +681,34 @@ fun PluginsToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                 Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.medium, border = BorderStroke(1.dp, BorderSubtle), modifier = Modifier.fillMaxWidth()) {
                     Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Icon(Icons.Outlined.Extension, contentDescription = null, tint = CyberCyan)
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("${state.plugin.name} v${state.plugin.version}", style = MaterialTheme.typography.titleSmall)
                             Text(state.plugin.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            PillTag("${state.invocationCount}", BurpOrange)
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                PillTag("API v${state.plugin.apiVersion}", CyberCyan)
+                                PillTag(state.plugin.author, EmeraldOk)
+                                PillTag("Calls: ${state.invocationCount}", BurpOrange)
+                            }
+                            if (state.plugin.declaredPermissions.isNotEmpty()) {
+                                Text(
+                                    "Permissions: ${state.plugin.declaredPermissions.joinToString(", ")}",
+                                    fontFamily = MonoFontFamily, fontSize = 10.sp, color = AmberWarn
+                                )
+                            }
                         }
                         Switch(checked = state.enabled, onCheckedChange = { vm.togglePlugin(state.plugin.id, it) })
                     }
                 }
+            }
+            item {
+                CodePanel(
+                    text = "interface BurpDroidPlugin {\n  val apiVersion: String\n  val declaredPermissions: List<String>\n  fun onRequest(ctx: PluginMessageContext): PluginHookResult?\n  fun onResponse(ctx: PluginMessageContext): PluginHookResult?\n}\n// In-process Kotlin hooks only; external .dex/.jar/.so loading is disabled.",
+                    language = SyntaxLanguage.PLAIN,
+                    wrapLines = true
+                )
             }
             if (logs.isNotEmpty()) {
                 item { Text(s.pluginsLogsTitle, style = MaterialTheme.typography.titleSmall) }

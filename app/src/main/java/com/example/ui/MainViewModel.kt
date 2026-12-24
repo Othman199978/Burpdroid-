@@ -12,6 +12,7 @@ import com.example.common.MatchReplaceTarget
 import com.example.common.OpenApiEndpoint
 import com.example.common.OpenApiParser
 import com.example.common.ProxyConfig
+import com.example.common.RepeaterHistoryEntry
 import com.example.common.RepeaterTab
 import com.example.common.ReportFindingItem
 import com.example.common.ReportGenerator
@@ -24,12 +25,16 @@ import com.example.common.SiteMapPathItem
 import com.example.data.CookieEntryEntity
 import com.example.data.HttpHistoryEntity
 import com.example.data.MatchReplaceRuleEntity
+import com.example.data.NoteEntity
 import com.example.data.ScopeRuleEntity
 import com.example.data.SessionPresetEntity
+import com.example.engine.CaHealthReport
 import com.example.engine.InstalledAppEntry
+import com.example.engine.LeafVerificationResult
 import com.example.engine.MagiskRootManager
 import com.example.engine.NetworkRestoreReport
 import com.example.engine.PassiveAnalyzer
+import com.example.engine.PayloadProcessingRule
 import com.example.engine.QuettaExtensionArtifact
 import com.example.engine.QuettaExtensionGenerator
 import com.example.service.ProxyForegroundService
@@ -70,7 +75,13 @@ enum class ToolScreen {
     SEQUENCER,
     REPORT_GENERATOR,
     EXPORT_IMPORT,
-    PLUGINS
+    PLUGINS,
+    LOGGER,
+    GLOBAL_SEARCH,
+    NOTES,
+    API_WORKSPACE,
+    SESSION_INSPECTOR,
+    WORKFLOWS
 }
 
 data class NavEntry(
@@ -99,6 +110,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val proxyConfig = repository.proxyConfig
     val autoAnalyze = repository.autoAnalyze
     val languageCode = container.preferences.languageCode
+    val darkAppTheme = container.preferences.darkAppTheme
     val syntaxLightTheme = container.preferences.syntaxLightTheme
     val selectedInterceptPackages = container.preferences.selectedInterceptPackages
 
@@ -110,6 +122,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val sessionPresets = repository.sessionPresets.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val cookies = repository.cookies.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val auditLogs = repository.auditLogs.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val notes = repository.notes.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val proxyRunning = container.proxyServer.isRunning
     val proxyStatusText = container.proxyServer.statusText
@@ -127,6 +140,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val interceptedCount = container.interceptManager.interceptedCount
 
     val matchReplaceEvents = container.matchReplaceEngine.recentEvents
+    val matchReplaceHitCounts = container.matchReplaceEngine.hitCounts
     val plugins = container.pluginManager.plugins
     val pluginLogs = container.pluginManager.logs
 
@@ -136,6 +150,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val intruderResults = container.intruderEngine.results
     val intruderStatus = container.intruderEngine.statusMessage
     val intruderScopeBlocked = container.intruderEngine.scopeBlocked
+    val intruderCanResume = container.intruderEngine.canResume
 
     val siteMap: StateFlow<List<SiteMapNode>> = history.map { list ->
         list.groupBy { "${it.scheme}://${it.host}" }
@@ -147,7 +162,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             path = path,
                             methods = group.map { it.method }.toSet(),
                             count = group.size,
-                            lastStatus = group.maxByOrNull { it.timestamp }?.statusCode ?: 0
+                            lastStatus = group.maxByOrNull { it.timestamp }?.statusCode ?: 0,
+                            contentTypes = group.map { it.contentType.substringBefore(';').trim() }.filter { it.isNotBlank() }.toSet(),
+                            lastObserved = group.maxOfOrNull { it.timestamp } ?: 0L,
+                            sourceApps = group.map { it.sourceApp.ifBlank { it.source } }.filter { it.isNotBlank() }.toSet()
                         )
                     }
                     .sortedBy { it.path }
@@ -216,12 +234,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val caFingerprint: StateFlow<String> = _caFingerprint.asStateFlow()
     private val _caSubject = MutableStateFlow("")
     val caSubject: StateFlow<String> = _caSubject.asStateFlow()
+    private val _caHealth = MutableStateFlow<CaHealthReport?>(null)
+    val caHealth: StateFlow<CaHealthReport?> = _caHealth.asStateFlow()
+    private val _lastLeafVerification = MutableStateFlow<LeafVerificationResult?>(null)
+    val lastLeafVerification: StateFlow<LeafVerificationResult?> = _lastLeafVerification.asStateFlow()
 
     private val _lastExportResult = MutableStateFlow("")
     val lastExportResult: StateFlow<String> = _lastExportResult.asStateFlow()
 
     private val _generatedReport = MutableStateFlow("")
     val generatedReport: StateFlow<String> = _generatedReport.asStateFlow()
+    private val _generatedReportFormat = MutableStateFlow("MD")
+    val generatedReportFormat: StateFlow<String> = _generatedReportFormat.asStateFlow()
 
     private val _extensionArtifact = MutableStateFlow<QuettaExtensionArtifact?>(null)
     val extensionArtifact: StateFlow<QuettaExtensionArtifact?> = _extensionArtifact.asStateFlow()
@@ -327,6 +351,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setLanguageCode(code: String) {
         container.preferences.setLanguageCode(code)
+    }
+
+    fun setDarkAppTheme(dark: Boolean) {
+        container.preferences.setDarkAppTheme(dark)
     }
 
     fun setSyntaxLightTheme(light: Boolean) {
@@ -494,6 +522,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             container.certificateAuthority.ensureInitialized()
             _caFingerprint.value = container.certificateAuthority.fingerprintSha256
             _caSubject.value = container.certificateAuthority.subjectDn
+            _caHealth.value = container.certificateAuthority.inspectHealth()
+        }
+    }
+
+    fun verifyLeafHost(host: String) {
+        if (host.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val res = container.certificateAuthority.verifyLeafForHost(host.trim())
+            _lastLeafVerification.value = res
+            _caHealth.value = container.certificateAuthority.inspectHealth()
         }
     }
 
@@ -502,6 +540,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             container.certificateAuthority.regenerateCa()
             _caFingerprint.value = container.certificateAuthority.fingerprintSha256
             _caSubject.value = container.certificateAuthority.subjectDn
+            _caHealth.value = container.certificateAuthority.inspectHealth()
+            _lastLeafVerification.value = null
             repository.logAudit("INFO", "PROXY", "Local Root CA regenerated")
             showToast(s().toastCaRegenerated)
         }
@@ -597,6 +637,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _activeRepeaterIndex.value = _activeRepeaterIndex.value.coerceIn(0, updated.lastIndex)
     }
 
+    fun duplicateRepeaterTab(index: Int) {
+        val src = _repeaterTabs.value.getOrNull(index) ?: return
+        addRepeaterTab(
+            src.copy(
+                id = java.util.UUID.randomUUID().toString(),
+                title = "${src.title} copy",
+                isSending = false,
+                errorMessage = null,
+                scopeBlocked = false
+            )
+        )
+    }
+
+    fun toggleRepeaterFollowRedirects() {
+        updateActiveRepeaterTab { it.copy(followRedirects = !it.followRedirects) }
+    }
+
+    fun restoreRepeaterHistoryEntry(entry: RepeaterHistoryEntry) {
+        updateActiveRepeaterTab {
+            it.copy(
+                method = entry.method,
+                url = entry.url,
+                headersText = entry.headersText,
+                bodyText = entry.bodyText
+            )
+        }
+    }
+
     fun updateActiveRepeaterTab(transform: (RepeaterTab) -> RepeaterTab) {
         val idx = _activeRepeaterIndex.value
         _repeaterTabs.value = _repeaterTabs.value.mapIndexed { i, t -> if (i == idx) transform(t) else t }
@@ -656,10 +724,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 headersText = tab.headersText,
                 bodyText = tab.bodyText,
                 source = "REPEATER",
-                recordHistory = true
+                recordHistory = true,
+                followRedirects = tab.followRedirects
+            )
+            val entry = RepeaterHistoryEntry(
+                method = tab.method,
+                url = tab.url,
+                headersText = tab.headersText,
+                bodyText = tab.bodyText,
+                statusCode = if (result.success) result.statusCode else null,
+                durationMs = result.durationMs,
+                sizeBytes = result.sizeBytes
             )
             _repeaterTabs.value = _repeaterTabs.value.mapIndexed { i, t ->
                 if (i == idx) {
+                    val updatedHist = (listOf(entry) + t.requestHistory).take(20)
                     if (result.success) {
                         t.copy(
                             isSending = false,
@@ -670,13 +749,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             responseTimeMs = result.durationMs,
                             responseSizeBytes = result.sizeBytes,
                             errorMessage = null,
-                            scopeBlocked = false
+                            scopeBlocked = false,
+                            requestHistory = updatedHist
                         )
                     } else {
                         t.copy(
                             isSending = false,
                             errorMessage = result.errorMessage,
-                            scopeBlocked = result.scopeBlocked
+                            scopeBlocked = result.scopeBlocked,
+                            requestHistory = updatedHist
                         )
                     }
                 } else t
@@ -732,7 +813,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         mode: IntruderMode,
         payloadLists: List<List<String>>,
         concurrency: Int,
-        rateDelayMs: Long
+        rateDelayMs: Long,
+        processingRule: PayloadProcessingRule = PayloadProcessingRule()
     ) {
         container.intruderEngine.start(
             method = _intruderMethod.value,
@@ -742,13 +824,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             mode = mode,
             payloadLists = payloadLists,
             concurrency = concurrency,
-            rateLimitDelayMs = rateDelayMs
+            rateLimitDelayMs = rateDelayMs,
+            processingRule = processingRule
         )
     }
 
+    fun sendRawToIntruder(method: String, url: String, headers: String, body: String) {
+        _intruderMethod.value = method
+        _intruderUrl.value = url
+        _intruderHeaders.value = headers
+        _intruderBody.value = body
+        openTool(ToolScreen.INTRUDER)
+    }
+
     fun stopIntruder() = container.intruderEngine.stop()
+    fun resumeIntruder() = container.intruderEngine.resumeLastRun()
     fun clearIntruder() = container.intruderEngine.clearResults()
     fun exportIntruderCsv(): String = container.intruderEngine.exportCsv()
+    fun exportIntruderJson(): String = container.intruderEngine.exportJson()
 
     // --- Scope ---
     fun evaluateScope(url: String): ScopeEvaluation = ScopeEngine.evaluate(url, scopeRuleModels.value)
@@ -818,7 +911,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         showToast(s().toastProjectSwitched)
     }
 
+    fun renameProject(id: Long, newName: String, newDesc: String = "") = viewModelScope.launch {
+        repository.renameProject(id, newName, newDesc)
+        showToast(s().save)
+    }
+
     fun deleteProject(id: Long) = viewModelScope.launch { repository.deleteProject(id) }
+
+    // --- Notes & Evidence ---
+    fun addNote(title: String, contentMarkdown: String, tags: String, historyId: Long? = null, attachmentUri: String = "") = viewModelScope.launch {
+        if (title.isBlank()) return@launch
+        repository.addNote(
+            NoteEntity(
+                title = title.trim(),
+                contentMarkdown = contentMarkdown,
+                tags = tags.trim(),
+                historyId = historyId,
+                attachmentUri = attachmentUri
+            )
+        )
+        showToast(s().save)
+    }
+
+    fun updateNote(note: NoteEntity) = viewModelScope.launch {
+        repository.updateNote(note)
+        showToast(s().save)
+    }
+
+    fun deleteNote(id: Long) = viewModelScope.launch {
+        repository.deleteNote(id)
+    }
 
     // --- Plugins ---
     fun togglePlugin(id: String, enabled: Boolean) = container.pluginManager.setEnabled(id, enabled)
@@ -852,14 +974,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun generateMarkdownReport(selectedFindingIds: Set<Long>, selectedHistoryIds: Set<Long>) {
+        generateReport("MD", selectedFindingIds, selectedHistoryIds)
+    }
+
+    fun generateReport(format: String, selectedFindingIds: Set<Long>, selectedHistoryIds: Set<Long>) {
         val activeProj = projects.value.firstOrNull { it.id == activeProjectId.value }?.name ?: "Default Lab"
         val scopePatterns = scopeRules.value.filter { it.enabled && it.isInclude }.map { it.pattern }
         val fItems = findings.value.filter { selectedFindingIds.isEmpty() || it.id in selectedFindingIds }.map {
-            ReportFindingItem(it.severity, it.category, it.title, it.host, it.url, it.evidence, it.recommendation)
+            ReportFindingItem(
+                severity = it.severity,
+                category = it.category,
+                title = it.title,
+                host = it.host,
+                url = it.url,
+                evidence = it.evidence,
+                recommendation = it.recommendation,
+                confidence = it.confidence,
+                owaspCategory = it.owaspCategory,
+                cweId = it.cweId,
+                explanation = it.explanation,
+                reproductionSteps = it.reproductionSteps
+            )
         }
         val hItems = history.value.filter { it.id in selectedHistoryIds }.map {
             ReportHistoryItem(it.method, it.url, it.statusCode, it.durationMs, it.requestHeaders, it.responseHeaders)
         }
-        _generatedReport.value = ReportGenerator.generateMarkdown(activeProj, scopePatterns, fItems, hItems)
+        val fmt = format.uppercase()
+        _generatedReportFormat.value = fmt
+        _generatedReport.value = when (fmt) {
+            "HTML" -> ReportGenerator.generateHtml(activeProj, scopePatterns, fItems, hItems)
+            "JSON" -> ReportGenerator.generateJson(activeProj, scopePatterns, fItems, hItems)
+            "CSV" -> ReportGenerator.generateCsv(fItems)
+            else -> ReportGenerator.generateMarkdown(activeProj, scopePatterns, fItems, hItems)
+        }
     }
 }

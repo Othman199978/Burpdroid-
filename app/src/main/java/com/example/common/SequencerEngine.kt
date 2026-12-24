@@ -108,4 +108,67 @@ object SequencerEngine {
             topFrequencies = top
         )
     }
+
+    fun sampleSizeDisclaimer(sampleCount: Int): String = when {
+        sampleCount == 0 -> "No token samples provided."
+        sampleCount < 30 -> "Low sample size ($sampleCount). Statistical entropy estimates are indicative only — collect 100+ samples for meaningful analysis."
+        sampleCount < 100 -> "Moderate sample size ($sampleCount). Patterns can still be missed without larger captures."
+        else -> "Sample size ($sampleCount) is suitable for preliminary randomness screening (not a formal FIPS/NIST certification)."
+    }
+
+    fun extractFromCookieHeader(responseHeadersList: List<String>, cookieName: String): List<String> {
+        val target = cookieName.trim().lowercase()
+        if (target.isEmpty()) return emptyList()
+        val out = mutableListOf<String>()
+        responseHeadersList.forEach { headers ->
+            headers.lines().forEach { line ->
+                if (line.startsWith("set-cookie:", ignoreCase = true)) {
+                    val valuePart = line.substringAfter(':').trim().substringBefore(';')
+                    val k = valuePart.substringBefore('=').trim().lowercase()
+                    if (k == target && valuePart.contains('=')) {
+                        val v = valuePart.substringAfter('=').trim()
+                        if (v.isNotEmpty()) out.add(v)
+                    }
+                }
+            }
+        }
+        return out
+    }
+
+    fun extractFromHeader(responseHeadersList: List<String>, headerName: String): List<String> {
+        val target = headerName.trim().lowercase()
+        if (target.isEmpty()) return emptyList()
+        val out = mutableListOf<String>()
+        responseHeadersList.forEach { headers ->
+            headers.lines().forEach { line ->
+                val colon = line.indexOf(':')
+                if (colon > 0 && line.substring(0, colon).trim().lowercase() == target) {
+                    val v = line.substring(colon + 1).trim()
+                    if (v.isNotEmpty()) out.add(v)
+                }
+            }
+        }
+        return out
+    }
+
+    fun extractFromJsonField(bodies: List<String>, fieldName: String): List<String> {
+        val key = Regex.escape(fieldName.trim())
+        if (key.isEmpty()) return emptyList()
+        val rx = Regex("""["']$key["']\s*:\s*["']([^"']+)["']""")
+        return bodies.flatMap { body -> rx.findAll(body).map { it.groupValues[1] }.toList() }
+    }
+
+    fun extractFromRegex(texts: List<String>, pattern: String): List<String> {
+        if (pattern.isBlank()) return emptyList()
+        return try {
+            val rx = Regex(pattern)
+            texts.flatMap { t ->
+                rx.findAll(t).mapNotNull { m ->
+                    (m.groups[1]?.value ?: m.value).takeIf { it.isNotEmpty() }
+                }.toList()
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
 }

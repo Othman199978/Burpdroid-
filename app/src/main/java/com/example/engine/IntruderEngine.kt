@@ -16,10 +16,62 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.util.concurrent.atomic.AtomicInteger
 
+import com.example.common.CodecMode
+import com.example.common.DecoderEngine
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.time.LocalDate
+import java.util.UUID
+
+data class PayloadProcessingRule(
+    val prefix: String = "",
+    val suffix: String = "",
+    val urlEncode: Boolean = false,
+    val base64Encode: Boolean = false,
+    val findText: String = "",
+    val replaceText: String = ""
+) {
+    fun apply(input: String): String {
+        var cur = input
+        if (findText.isNotEmpty()) cur = cur.replace(findText, replaceText)
+        if (prefix.isNotEmpty()) cur = "$prefix$cur"
+        if (suffix.isNotEmpty()) cur = "$cur$suffix"
+        if (urlEncode) cur = DecoderEngine.encode(cur, CodecMode.URL)
+        if (base64Encode) cur = DecoderEngine.encode(cur, CodecMode.BASE64)
+        return cur
+    }
+}
+
+object PayloadGenerators {
+    fun numbers(start: Int, end: Int, step: Int = 1): List<String> {
+        if (step <= 0 || end < start) return emptyList()
+        val out = mutableListOf<String>()
+        var cur = start
+        while (cur <= end && out.size < 500) {
+            out.add(cur.toString())
+            cur += step
+        }
+        return out
+    }
+
+    fun dates(startIso: String, days: Int): List<String> {
+        val base = try { LocalDate.parse(startIso.trim()) } catch (_: Exception) { return emptyList() }
+        val count = days.coerceIn(1, 365)
+        return (0 until count).map { base.plusDays(it.toLong()).toString() }
+    }
+
+    fun runtimeTokens(count: Int, prefix: String = "qa-"): List<String> {
+        return (1..count.coerceIn(1, 200)).map { "$prefix${UUID.randomUUID().toString().take(8)}" }
+    }
+}
+
 /**
- * Wordlist Replay Tool (Intruder).
- * Substitutes §placeholder§ markers using user-provided payload lists across 4 attack modes.
+ * Parameter & Wordlist Substitution Replay Tool (Intruder-style QA engine).
+ * Substitutes §placeholder§ markers using user-provided payload lists across 4 modes.
  * STRICT SCOPE CHECK: Refuses to start if target URL is out of scope.
+ * Contains NO bundled attack or exploit wordlists.
  */
 class IntruderEngine(
     private val replayEngine: HttpReplayEngine,
@@ -45,6 +97,23 @@ class IntruderEngine(
 
     private val _scopeBlocked = MutableStateFlow(false)
     val scopeBlocked: StateFlow<Boolean> = _scopeBlocked.asStateFlow()
+
+    private val _canResume = MutableStateFlow(false)
+    val canResume: StateFlow<Boolean> = _canResume.asStateFlow()
+
+    private var lastMethod: String = "GET"
+    private var lastUrlTemplate: String = ""
+    private var lastHeadersTemplate: String = ""
+    private var lastBodyTemplate: String = ""
+    private var lastCombinations: List<List<String>> = emptyList()
+    private var lastConcurrency: Int = 3
+    private var lastRateLimitMs: Long = 100L
+    private var lastProcessing: PayloadProcessingRule = PayloadProcessingRule()
+    private var lastCompletedIndex: Int = 0
+
+    companion object {
+        const val MAX_RESULTS_MEMORY = 1000
+    }
 
     fun findMarkerRanges(template: String): List<IntRange> {
         val regex = Regex("§([^§]*)§")
@@ -121,13 +190,23 @@ class IntruderEngine(
         mode: IntruderMode,
         payloadLists: List<List<String>>,
         concurrency: Int,
-        rateLimitDelayMs: Long
+        rateLimitDelayMs: Long,
+        processingRule: PayloadProcessingRule = PayloadProcessingRule()
     ) {
         stop()
         _scopeBlocked.value = false
         _statusMessage.value = null
         _results.value = emptyList()
         _progress.value = 0f
+        _canResume.value = false
+        lastCompletedIndex = 0
+        lastMethod = method
+        lastUrlTemplate = urlTemplate
+        lastHeadersTemplate = headersTemplate
+        lastBodyTemplate = bodyTemplate
+        lastConcurrency = concurrency
+        lastRateLimitMs = rateLimitDelayMs
+        lastProcessing = processingRule
 
         activeJob = scope.launch {
             val checkUrl = urlTemplate.replace(Regex("§([^§]*)§"), "$1").trim()
@@ -136,7 +215,7 @@ class IntruderEngine(
                 repository.logAudit(
                     level = "BLOCKED",
                     category = "SCOPE",
-                    message = "[INTRUDER] Refused out-of-scope wordlist replay: ${eval.reason}",
+                    message = "[INTRUDER] Refused out-of-scope parameter replay: ${eval.reason}",
                     url = checkUrl
                 )
                 _scopeBlocked.value = true
@@ -151,31 +230,59 @@ class IntruderEngine(
                 return@launch
             }
 
-            val combinations = buildCombinations(mode, markers, payloadLists)
+            val processedLists = payloadLists.map { list -> list.map { processingRule.apply(it) } }
+            val combinations = buildCombinations(mode, markers, processedLists).take(MAX_RESULTS_MEMORY)
             if (combinations.isEmpty()) {
-                _statusMessage.value = "Please provide at least one payload line in your wordlist."
+                _statusMessage.value = "Please provide at least one payload line."
                 return@launch
             }
 
-            _isRunning.value = true
-            _totalRequests.value = combinations.size
-            _statusMessage.value = "Running ${combinations.size} requests (concurrency=$concurrency)..."
+            lastCombinations = combinations
+            executeCombinations(combined, combinations, startIndex = 0)
+        }
+    }
 
-            val semaphore = Semaphore(concurrency.coerceIn(1, 10))
-            val completed = AtomicInteger(0)
-            val jobs = combinations.mapIndexed { index, payloads ->
-                launch {
+    fun resumeLastRun() {
+        if (_isRunning.value || !_canResume.value || lastCombinations.isEmpty()) return
+        val startFrom = lastCompletedIndex.coerceIn(0, lastCombinations.size)
+        if (startFrom >= lastCombinations.size) {
+            _canResume.value = false
+            return
+        }
+        val combined = "$lastUrlTemplate\n---H---\n$lastHeadersTemplate\n---B---\n$lastBodyTemplate"
+        activeJob = scope.launch {
+            executeCombinations(combined, lastCombinations, startIndex = startFrom)
+        }
+    }
+
+    private suspend fun executeCombinations(
+        combined: String,
+        combinations: List<List<String>>,
+        startIndex: Int
+    ) {
+        _isRunning.value = true
+        _canResume.value = false
+        _totalRequests.value = combinations.size
+        _statusMessage.value = "Running ${combinations.size - startIndex} / ${combinations.size} requests (concurrency=$lastConcurrency)..."
+
+        val semaphore = Semaphore(lastConcurrency.coerceIn(1, 10))
+        val completed = AtomicInteger(startIndex)
+        val remaining = combinations.drop(startIndex)
+        try {
+            val jobs = remaining.mapIndexed { offset, payloads ->
+                val index = startIndex + offset
+                scope.launch {
                     semaphore.withPermit {
-                        if (rateLimitDelayMs > 0) delay(rateLimitDelayMs)
+                        if (lastRateLimitMs > 0) delay(lastRateLimitMs)
                         val substituted = applySubstitution(combined, payloads)
                         val partsH = substituted.split("\n---H---\n", limit = 2)
-                        val u = partsH.getOrElse(0) { urlTemplate }.trim()
+                        val u = partsH.getOrElse(0) { lastUrlTemplate }.trim()
                         val rest = partsH.getOrElse(1) { "" }.split("\n---B---\n", limit = 2)
                         val h = rest.getOrElse(0) { "" }
                         val b = rest.getOrElse(1) { "" }
 
                         val res = replayEngine.send(
-                            method = method,
+                            method = lastMethod,
                             rawUrl = u,
                             headersText = h,
                             bodyText = b,
@@ -193,23 +300,35 @@ class IntruderEngine(
                             error = if (res.success) null else res.errorMessage
                         )
                         synchronized(_results) {
-                            _results.value = (_results.value + row).sortedBy { it.index }
+                            _results.value = (_results.value + row)
+                                .sortedBy { it.index }
+                                .take(MAX_RESULTS_MEMORY)
                         }
                         val done = completed.incrementAndGet()
+                        lastCompletedIndex = done
                         _progress.value = done.toFloat() / combinations.size
                     }
                 }
             }
             jobs.forEach { it.join() }
             _isRunning.value = false
+            _canResume.value = false
             _statusMessage.value = "Completed ${completed.get()} / ${combinations.size} requests."
+        } catch (_: kotlinx.coroutines.CancellationException) {
+            _isRunning.value = false
+            _canResume.value = lastCompletedIndex < combinations.size
+            _statusMessage.value = "Paused at $lastCompletedIndex / ${combinations.size}."
         }
     }
 
     fun stop() {
         activeJob?.cancel()
         activeJob = null
+        val wasRunning = _isRunning.value
         _isRunning.value = false
+        if (wasRunning && lastCompletedIndex < lastCombinations.size) {
+            _canResume.value = true
+        }
     }
 
     fun exportCsv(): String {
@@ -223,10 +342,31 @@ class IntruderEngine(
         return sb.toString()
     }
 
+    fun exportJson(): String {
+        val json = Json { prettyPrint = true }
+        val arr = buildJsonArray {
+            _results.value.forEach { r ->
+                add(buildJsonObject {
+                    put("index", r.index)
+                    put("payload", r.payloadDisplay)
+                    put("statusCode", r.statusCode)
+                    put("lengthBytes", r.lengthBytes)
+                    put("timeMs", r.timeMs)
+                    put("url", r.url)
+                    put("responsePreview", r.responsePreview)
+                    if (r.error != null) put("error", r.error)
+                })
+            }
+        }
+        return json.encodeToString(kotlinx.serialization.json.JsonArray.serializer(), arr)
+    }
+
     fun clearResults() {
         _results.value = emptyList()
         _progress.value = 0f
         _totalRequests.value = 0
         _statusMessage.value = null
+        _canResume.value = false
+        lastCompletedIndex = 0
     }
 }

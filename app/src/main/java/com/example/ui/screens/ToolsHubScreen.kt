@@ -31,10 +31,16 @@ import androidx.compose.material.icons.outlined.FindReplace
 import androidx.compose.material.icons.outlined.ImportExport
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.automirrored.outlined.ManageSearch
+import androidx.compose.material.icons.outlined.NoteAlt
+import androidx.compose.material.icons.outlined.PlayCircleOutline
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Token
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material.icons.outlined.Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -90,10 +96,16 @@ fun ToolsRouterScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             ToolScreen.MATCH_REPLACE -> MatchReplaceToolScreen(vm, back)
             ToolScreen.COOKIE_EDITOR -> CookieEditorToolScreen(vm, back)
             ToolScreen.SESSION_MANAGER -> SessionManagerToolScreen(vm, back)
-            ToolScreen.SEQUENCER -> SequencerToolScreen(back)
+            ToolScreen.SEQUENCER -> SequencerToolScreen(back, vm)
             ToolScreen.REPORT_GENERATOR -> ReportGeneratorToolScreen(vm, back)
             ToolScreen.EXPORT_IMPORT -> ExportImportToolScreen(vm, back)
             ToolScreen.PLUGINS -> PluginsToolScreen(vm, back)
+            ToolScreen.LOGGER -> LoggerToolScreen(vm, back)
+            ToolScreen.GLOBAL_SEARCH -> GlobalSearchToolScreen(vm, back)
+            ToolScreen.NOTES -> NotesEvidenceToolScreen(vm, back)
+            ToolScreen.API_WORKSPACE -> ApiWorkspaceToolScreen(vm, back)
+            ToolScreen.SESSION_INSPECTOR -> SessionInspectorToolScreen(vm, back)
+            ToolScreen.WORKFLOWS -> WorkflowsToolScreen(vm, back)
         }
     }
 }
@@ -138,9 +150,15 @@ private fun ToolsHubGrid(vm: MainViewModel) {
         ToolEntry(ToolScreen.DECODER, s.toolDecoderTitle, s.toolDecoderSub, Icons.Outlined.Code, CyberCyan),
         ToolEntry(ToolScreen.JWT_INSPECTOR, s.toolJwtTitle, s.toolJwtSub, Icons.Outlined.Token, BurpOrange),
         ToolEntry(ToolScreen.COMPARER, s.toolComparerTitle, s.toolComparerSub, Icons.AutoMirrored.Outlined.CompareArrows, EmeraldOk),
-        ToolEntry(ToolScreen.SEQUENCER, s.toolSequencerTitle, s.toolSequencerSub, Icons.Outlined.Analytics, AmberWarn)
+        ToolEntry(ToolScreen.SEQUENCER, s.toolSequencerTitle, s.toolSequencerSub, Icons.Outlined.Analytics, AmberWarn),
+        ToolEntry(ToolScreen.API_WORKSPACE, s.toolApiWorkspaceTitle, s.toolApiWorkspaceSub, Icons.Outlined.Api, CyberCyan),
+        ToolEntry(ToolScreen.SESSION_INSPECTOR, s.toolSessionInspectorTitle, s.toolSessionInspectorSub, Icons.Outlined.VerifiedUser, EmeraldOk),
+        ToolEntry(ToolScreen.LOGGER, s.toolLoggerTitle, s.toolLoggerSub, Icons.AutoMirrored.Outlined.ReceiptLong, BurpOrange)
     )
     val workflowTools = listOf(
+        ToolEntry(ToolScreen.GLOBAL_SEARCH, s.toolGlobalSearchTitle, s.toolGlobalSearchSub, Icons.AutoMirrored.Outlined.ManageSearch, CyberCyan),
+        ToolEntry(ToolScreen.NOTES, s.toolNotesTitle, s.toolNotesSub, Icons.Outlined.NoteAlt, AmberWarn),
+        ToolEntry(ToolScreen.WORKFLOWS, s.toolWorkflowsTitle, s.toolWorkflowsSub, Icons.Outlined.PlayCircleOutline, EmeraldOk),
         ToolEntry(ToolScreen.SESSION_MANAGER, s.toolSessionsTitle, s.toolSessionsSub, Icons.Outlined.Key, CyberCyan),
         ToolEntry(ToolScreen.REPORT_GENERATOR, s.toolReportsTitle, s.toolReportsSub, Icons.Outlined.Description, BurpOrange),
         ToolEntry(ToolScreen.EXPORT_IMPORT, s.toolExportTitle, s.toolExportSub, Icons.Outlined.ImportExport, EmeraldOk),

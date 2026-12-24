@@ -10,13 +10,17 @@ import kotlinx.coroutines.flow.asStateFlow
 data class MatchReplaceApplyResult(
     val headersText: String,
     val bodyText: String,
-    val appliedEvents: List<MatchReplaceEvent>
+    val appliedEvents: List<MatchReplaceEvent>,
+    val urlText: String = ""
 )
 
 class MatchReplaceEngine {
 
     private val _recentEvents = MutableStateFlow<List<MatchReplaceEvent>>(emptyList())
     val recentEvents: StateFlow<List<MatchReplaceEvent>> = _recentEvents.asStateFlow()
+
+    private val _hitCounts = MutableStateFlow<Map<Long, Int>>(emptyMap())
+    val hitCounts: StateFlow<Map<Long, Int>> = _hitCounts.asStateFlow()
 
     fun apply(
         rules: List<MatchReplaceRuleModel>,
@@ -27,12 +31,13 @@ class MatchReplaceEngine {
         headersText: String,
         bodyText: String
     ): MatchReplaceApplyResult {
+        var currentUrl = url
         var currentHeaders = headersText
         var currentBody = bodyText
         val events = mutableListOf<MatchReplaceEvent>()
 
         val relevantTargets = if (isRequest) {
-            setOf(MatchReplaceTarget.REQUEST_HEADER, MatchReplaceTarget.REQUEST_BODY)
+            setOf(MatchReplaceTarget.URL, MatchReplaceTarget.REQUEST_HEADER, MatchReplaceTarget.REQUEST_BODY)
         } else {
             setOf(MatchReplaceTarget.RESPONSE_HEADER, MatchReplaceTarget.RESPONSE_BODY)
         }
@@ -41,23 +46,32 @@ class MatchReplaceEngine {
             .filter { it.enabled && it.pattern.isNotEmpty() && it.target in relevantTargets }
             .sortedBy { it.priority }
 
+        val updatedCounts = _hitCounts.value.toMutableMap()
         for (rule in ordered) {
-            if (!matchesConditions(rule, url, method, contentType)) continue
-            val isHeader = rule.target == MatchReplaceTarget.REQUEST_HEADER ||
-                rule.target == MatchReplaceTarget.RESPONSE_HEADER
-            val source = if (isHeader) currentHeaders else currentBody
+            if (!matchesConditions(rule, currentUrl, method, contentType)) continue
+            val source = when (rule.target) {
+                MatchReplaceTarget.URL -> currentUrl
+                MatchReplaceTarget.REQUEST_HEADER, MatchReplaceTarget.RESPONSE_HEADER -> currentHeaders
+                MatchReplaceTarget.REQUEST_BODY, MatchReplaceTarget.RESPONSE_BODY -> currentBody
+            }
             val replaced = replaceText(source, rule.pattern, rule.replacement, rule.isRegex)
             if (replaced != source) {
-                if (isHeader) currentHeaders = replaced else currentBody = replaced
-                events.add(MatchReplaceEvent(ruleName = rule.name, target = rule.target, url = url))
+                when (rule.target) {
+                    MatchReplaceTarget.URL -> currentUrl = replaced
+                    MatchReplaceTarget.REQUEST_HEADER, MatchReplaceTarget.RESPONSE_HEADER -> currentHeaders = replaced
+                    MatchReplaceTarget.REQUEST_BODY, MatchReplaceTarget.RESPONSE_BODY -> currentBody = replaced
+                }
+                events.add(MatchReplaceEvent(ruleName = rule.name, target = rule.target, url = currentUrl))
+                if (rule.id != 0L) updatedCounts[rule.id] = (updatedCounts[rule.id] ?: 0) + 1
             }
         }
 
         if (events.isNotEmpty()) {
-            _recentEvents.value = (events + _recentEvents.value).take(100)
+            _recentEvents.value = (events + _recentEvents.value).take(200)
+            _hitCounts.value = updatedCounts
         }
 
-        return MatchReplaceApplyResult(currentHeaders, currentBody, events)
+        return MatchReplaceApplyResult(currentHeaders, currentBody, events, currentUrl)
     }
 
     fun previewSingle(rule: MatchReplaceRuleModel, sampleText: String): String {
@@ -102,5 +116,6 @@ class MatchReplaceEngine {
 
     fun clearEvents() {
         _recentEvents.value = emptyList()
+        _hitCounts.value = emptyMap()
     }
 }

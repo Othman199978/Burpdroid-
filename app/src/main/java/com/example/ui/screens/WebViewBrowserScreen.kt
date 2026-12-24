@@ -155,23 +155,24 @@ fun WebViewBrowserToolScreen(vm: MainViewModel, onBack: () -> Unit) {
 
     val capturedCount = remember(history) { history.count { it.source == "PROXY" } }
 
-    var urlBar by remember { mutableStateOf(HOME_URL) }
-    var pageTitle by remember { mutableStateOf(s.browserTitle) }
+    val urlBar by BrowserSessionHolder.urlBar.collectAsStateWithLifecycle()
+    val pageTitleState by BrowserSessionHolder.pageTitle.collectAsStateWithLifecycle()
+    val pageTitle = pageTitleState.ifBlank { s.browserTitle }
+    val rawMode by BrowserSessionHolder.rawMode.collectAsStateWithLifecycle()
+    val domSnapshot by BrowserSessionHolder.domSnapshot.collectAsStateWithLifecycle()
+    val canGoBack by BrowserSessionHolder.canGoBack.collectAsStateWithLifecycle()
+    val canGoForward by BrowserSessionHolder.canGoForward.collectAsStateWithLifecycle()
+
+    var urlInput by remember(urlBar) { mutableStateOf(urlBar) }
     var loadProgress by remember { mutableIntStateOf(0) }
     var isLoading by remember { mutableStateOf(false) }
-    var canGoBack by remember { mutableStateOf(false) }
-    var canGoForward by remember { mutableStateOf(false) }
     var proxyOverrideActive by remember { mutableStateOf(false) }
     var proxyOverrideStatus by remember { mutableStateOf(if (s.isRtl) "تهيئة وكيل المتصفح…" else "Initializing ProxyController…") }
     var lastErrorText by remember { mutableStateOf<String?>(null) }
     var lastErrorUrl by remember { mutableStateOf<String?>(null) }
     var pendingSsl by remember { mutableStateOf<PendingSslPrompt?>(null) }
     var pendingJs by remember { mutableStateOf<JsAlertPrompt?>(null) }
-    var webViewRef by remember { mutableStateOf<WebView?>(null) }
-
-    // Mode A (rendered) vs Mode B (raw response viewer)
-    var rawMode by remember { mutableStateOf(false) }
-    var domSnapshot by remember { mutableStateOf("") }
+    var webViewRef by remember { mutableStateOf<WebView?>(BrowserSessionHolder.peek()) }
 
     val matchingHistory = remember(history, urlBar) {
         val target = urlBar.trim().trimEnd('/')
@@ -199,10 +200,10 @@ fun WebViewBrowserToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                 } catch (_: Exception) {
                     rawJson.orEmpty()
                 }
-                domSnapshot = decoded
+                BrowserSessionHolder.setDomSnapshot(decoded)
             }
         } catch (_: Exception) {
-            domSnapshot = ""
+            BrowserSessionHolder.setDomSnapshot("")
         }
     }
 
@@ -210,9 +211,10 @@ fun WebViewBrowserToolScreen(vm: MainViewModel, onBack: () -> Unit) {
         val wv = webViewRef ?: return
         val trimmed = rawInput.trim()
         lastErrorText = null
-        rawMode = false
+        BrowserSessionHolder.setRawMode(false)
         if (trimmed.isEmpty() || trimmed == HOME_URL) {
-            urlBar = HOME_URL
+            BrowserSessionHolder.setUrlBar(HOME_URL)
+            urlInput = HOME_URL
             wv.loadDataWithBaseURL(HOME_URL, homeHtml, "text/html", "UTF-8", null)
             return
         }
@@ -221,13 +223,14 @@ fun WebViewBrowserToolScreen(vm: MainViewModel, onBack: () -> Unit) {
             trimmed.contains(".") || trimmed.startsWith("localhost") || trimmed.matches(Regex("^\\d+\\.\\d+\\.\\d+\\.\\d+.*")) -> "https://$trimmed"
             else -> "https://duckduckgo.com/?q=${Uri.encode(trimmed)}"
         }
-        urlBar = target
+        BrowserSessionHolder.setUrlBar(target)
+        urlInput = target
         wv.loadUrl(target)
     }
 
     BackHandler {
         if (rawMode) {
-            rawMode = false
+            BrowserSessionHolder.setRawMode(false)
         } else {
             val wv = webViewRef
             if (wv != null && wv.canGoBack()) {
@@ -291,10 +294,8 @@ fun WebViewBrowserToolScreen(vm: MainViewModel, onBack: () -> Unit) {
             pendingSsl = null
             pendingJs?.result?.cancel()
             pendingJs = null
-            webViewRef?.apply {
-                stopLoading()
-                destroy()
-            }
+            // Detach and snapshot instead of destroying so navigating back preserves page, DOM & scroll!
+            BrowserSessionHolder.detachOnly(webViewRef)
             webViewRef = null
         }
     }
@@ -351,12 +352,12 @@ fun WebViewBrowserToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                 ) {
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                         OutlinedTextField(
-                            value = urlBar,
-                            onValueChange = { urlBar = it },
+                            value = urlInput,
+                            onValueChange = { urlInput = it },
                             singleLine = true,
                             textStyle = MonoCodeStyle.copy(fontSize = 12.sp),
                             leadingIcon = {
-                                val isHttps = urlBar.startsWith("https://", true)
+                                val isHttps = urlInput.startsWith("https://", true)
                                 Icon(
                                     imageVector = if (isHttps) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
                                     contentDescription = if (isHttps) "HTTPS" else "HTTP",
@@ -369,14 +370,14 @@ fun WebViewBrowserToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                                 keyboardType = KeyboardType.Uri,
                                 imeAction = ImeAction.Go
                             ),
-                            keyboardActions = KeyboardActions(onGo = { navigateToInput(urlBar) }),
+                            keyboardActions = KeyboardActions(onGo = { navigateToInput(urlInput) }),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("webview_url_input")
                         )
                     }
                     IconButton(
-                        onClick = { navigateToInput(urlBar) },
+                        onClick = { navigateToInput(urlInput) },
                         modifier = Modifier.testTag("webview_go_button")
                     ) {
                         Icon(
@@ -398,7 +399,7 @@ fun WebViewBrowserToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                 ) {
                     IconButton(
                         onClick = {
-                            rawMode = false
+                            BrowserSessionHolder.setRawMode(false)
                             webViewRef?.goBack()
                         },
                         enabled = canGoBack,
@@ -408,7 +409,7 @@ fun WebViewBrowserToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                     }
                     IconButton(
                         onClick = {
-                            rawMode = false
+                            BrowserSessionHolder.setRawMode(false)
                             webViewRef?.goForward()
                         },
                         enabled = canGoForward,
@@ -444,7 +445,7 @@ fun WebViewBrowserToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                     // Prominent Mode A (Normal Browser View) / Mode B (Raw Response View) toggle
                     FilterChip(
                         selected = !rawMode,
-                        onClick = { rawMode = false },
+                        onClick = { BrowserSessionHolder.setRawMode(false) },
                         leadingIcon = {
                             Icon(Icons.Outlined.Language, contentDescription = null, modifier = Modifier.size(16.dp))
                         },
@@ -454,7 +455,7 @@ fun WebViewBrowserToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                     FilterChip(
                         selected = rawMode,
                         onClick = {
-                            rawMode = true
+                            BrowserSessionHolder.setRawMode(true)
                             if (matchingHistory == null) captureDomSnapshot()
                         },
                         leadingIcon = {
@@ -497,135 +498,150 @@ fun WebViewBrowserToolScreen(vm: MainViewModel, onBack: () -> Unit) {
             AndroidView(
                 modifier = Modifier.fillMaxSize().testTag("browser_webview"),
                 factory = { ctx ->
-                    WebView(ctx).apply {
-                        layoutParams = ViewGroup.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT
-                        )
-                        setBackgroundColor(AndroidColor.parseColor("#0D111A"))
+                    val (wv, reusedOrRestored) = BrowserSessionHolder.obtainOrCreate(ctx) { view ->
+                        view.apply {
+                            layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT
+                            )
+                            setBackgroundColor(AndroidColor.parseColor("#0D111A"))
 
-                        settings.apply {
-                            javaScriptEnabled = true
-                            domStorageEnabled = true
-                            @Suppress("DEPRECATION")
-                            databaseEnabled = true
-                            loadsImagesAutomatically = true
-                            useWideViewPort = true
-                            loadWithOverviewMode = true
-                            builtInZoomControls = true
-                            displayZoomControls = false
-                            setSupportMultipleWindows(false)
-                            allowFileAccess = false
-                            allowContentAccess = false
-                            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                            cacheMode = WebSettings.LOAD_DEFAULT
-                            userAgentString = "$userAgentString BurpDroid/1.0"
-                        }
-
-                        val wv = this
-                        CookieManager.getInstance().apply {
-                            setAcceptCookie(true)
-                            setAcceptThirdPartyCookies(wv, true)
-                        }
-
-                        setDownloadListener { downloadUrl, userAgent, contentDisposition, mimetype, _ ->
-                            enqueueBrowserDownload(context, downloadUrl, userAgent, contentDisposition, mimetype)
-                            vm.showToast("${s.browserDownloadStarted}: ${URLUtil.guessFileName(downloadUrl, contentDisposition, mimetype)}")
-                        }
-
-                        webChromeClient = object : WebChromeClient() {
-                            override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                                loadProgress = newProgress
-                                isLoading = newProgress in 1..99
-                            }
-
-                            override fun onReceivedTitle(view: WebView?, title: String?) {
-                                if (!title.isNullOrBlank()) pageTitle = title
-                            }
-
-                            override fun onJsAlert(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
-                                if (result != null) {
-                                    pendingJs = JsAlertPrompt(message.orEmpty(), result, isConfirm = false)
-                                    return true
+                            settings.apply {
+                                javaScriptEnabled = true
+                                domStorageEnabled = true
+                                @Suppress("DEPRECATION")
+                                databaseEnabled = true
+                                loadsImagesAutomatically = true
+                                useWideViewPort = true
+                                loadWithOverviewMode = true
+                                builtInZoomControls = true
+                                displayZoomControls = false
+                                setSupportMultipleWindows(false)
+                                allowFileAccess = false
+                                allowContentAccess = false
+                                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                                cacheMode = WebSettings.LOAD_DEFAULT
+                                if (!userAgentString.contains("BurpDroid/1.0")) {
+                                    userAgentString = "$userAgentString BurpDroid/1.0"
                                 }
-                                return false
                             }
 
-                            override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
-                                if (result != null) {
-                                    pendingJs = JsAlertPrompt(message.orEmpty(), result, isConfirm = true)
-                                    return true
-                                }
-                                return false
+                            CookieManager.getInstance().apply {
+                                setAcceptCookie(true)
+                                setAcceptThirdPartyCookies(view, true)
                             }
-                        }
 
-                        webViewClient = object : WebViewClient() {
-                            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                                val nextUrl = request?.url?.toString() ?: return false
-                                if (nextUrl == HOME_URL) {
-                                    view?.loadDataWithBaseURL(HOME_URL, homeHtml, "text/html", "UTF-8", null)
-                                    return true
+                            setDownloadListener { downloadUrl, userAgent, contentDisposition, mimetype, _ ->
+                                enqueueBrowserDownload(context, downloadUrl, userAgent, contentDisposition, mimetype)
+                                vm.showToast("${s.browserDownloadStarted}: ${URLUtil.guessFileName(downloadUrl, contentDisposition, mimetype)}")
+                            }
+
+                            webChromeClient = object : WebChromeClient() {
+                                override fun onProgressChanged(v: WebView?, newProgress: Int) {
+                                    loadProgress = newProgress
+                                    isLoading = newProgress in 1..99
                                 }
-                                if (nextUrl.startsWith("http://", true) || nextUrl.startsWith("https://", true)) {
-                                    lastErrorText = null
+
+                                override fun onReceivedTitle(v: WebView?, title: String?) {
+                                    if (!title.isNullOrBlank()) BrowserSessionHolder.setPageTitle(title)
+                                }
+
+                                override fun onJsAlert(v: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
+                                    if (result != null) {
+                                        pendingJs = JsAlertPrompt(message.orEmpty(), result, isConfirm = false)
+                                        return true
+                                    }
                                     return false
                                 }
-                                return true
-                            }
 
-                            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
-                                if (!url.isNullOrBlank()) urlBar = url
-                                isLoading = true
-                                lastErrorText = null
-                                canGoBack = view?.canGoBack() == true
-                                canGoForward = view?.canGoForward() == true
-                            }
-
-                            override fun onPageFinished(view: WebView?, url: String?) {
-                                if (!url.isNullOrBlank()) urlBar = url
-                                isLoading = false
-                                loadProgress = 100
-                                canGoBack = view?.canGoBack() == true
-                                canGoForward = view?.canGoForward() == true
-                                CookieManager.getInstance().flush()
-                                if (rawMode && matchingHistory == null) captureDomSnapshot()
-                            }
-
-                            override fun onReceivedError(
-                                view: WebView?,
-                                request: WebResourceRequest?,
-                                error: WebResourceError?
-                            ) {
-                                if (request?.isForMainFrame == true) {
-                                    isLoading = false
-                                    lastErrorUrl = request.url?.toString()
-                                    lastErrorText = "${error?.description ?: "Network error"} (code ${error?.errorCode ?: -1})"
+                                override fun onJsConfirm(v: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
+                                    if (result != null) {
+                                        pendingJs = JsAlertPrompt(message.orEmpty(), result, isConfirm = true)
+                                        return true
+                                    }
+                                    return false
                                 }
                             }
 
-                            override fun onReceivedSslError(
-                                view: WebView?,
-                                handler: SslErrorHandler?,
-                                error: SslError?
-                            ) {
-                                // NEVER silently bypass SSL validation. Always prompt the user explicitly.
-                                if (handler != null && error != null) {
-                                    pendingSsl = PendingSslPrompt(
-                                        handler = handler,
-                                        url = error.url.orEmpty(),
-                                        primaryError = error.primaryError,
-                                        issuer = error.certificate?.issuedBy?.dName.orEmpty()
-                                    )
-                                } else {
-                                    handler?.cancel()
+                            webViewClient = object : WebViewClient() {
+                                override fun shouldOverrideUrlLoading(v: WebView?, request: WebResourceRequest?): Boolean {
+                                    val nextUrl = request?.url?.toString() ?: return false
+                                    if (nextUrl == HOME_URL) {
+                                        v?.loadDataWithBaseURL(HOME_URL, homeHtml, "text/html", "UTF-8", null)
+                                        return true
+                                    }
+                                    if (nextUrl.startsWith("http://", true) || nextUrl.startsWith("https://", true)) {
+                                        lastErrorText = null
+                                        return false
+                                    }
+                                    return true
+                                }
+
+                                override fun onPageStarted(v: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                                    if (!url.isNullOrBlank()) {
+                                        BrowserSessionHolder.setUrlBar(url)
+                                        urlInput = url
+                                    }
+                                    isLoading = true
+                                    lastErrorText = null
+                                    BrowserSessionHolder.setNavState(v?.canGoBack() == true, v?.canGoForward() == true)
+                                }
+
+                                override fun onPageFinished(v: WebView?, url: String?) {
+                                    if (!url.isNullOrBlank()) {
+                                        BrowserSessionHolder.setUrlBar(url)
+                                        urlInput = url
+                                    }
+                                    isLoading = false
+                                    loadProgress = 100
+                                    BrowserSessionHolder.setNavState(v?.canGoBack() == true, v?.canGoForward() == true)
+                                    CookieManager.getInstance().flush()
+                                    if (BrowserSessionHolder.rawMode.value && matchingHistory == null) captureDomSnapshot()
+                                }
+
+                                override fun onReceivedError(
+                                    v: WebView?,
+                                    request: WebResourceRequest?,
+                                    error: WebResourceError?
+                                ) {
+                                    if (request?.isForMainFrame == true) {
+                                        isLoading = false
+                                        lastErrorUrl = request.url?.toString()
+                                        lastErrorText = "${error?.description ?: "Network error"} (code ${error?.errorCode ?: -1})"
+                                    }
+                                }
+
+                                override fun onReceivedSslError(
+                                    v: WebView?,
+                                    handler: SslErrorHandler?,
+                                    error: SslError?
+                                ) {
+                                    // NEVER silently bypass SSL validation. Always prompt the user explicitly.
+                                    if (handler != null && error != null) {
+                                        pendingSsl = PendingSslPrompt(
+                                            handler = handler,
+                                            url = error.url.orEmpty(),
+                                            primaryError = error.primaryError,
+                                            issuer = error.certificate?.issuedBy?.dName.orEmpty()
+                                        )
+                                    } else {
+                                        handler?.cancel()
+                                    }
                                 }
                             }
                         }
-
-                        webViewRef = this
-                        loadDataWithBaseURL(HOME_URL, homeHtml, "text/html", "UTF-8", null)
                     }
+                    webViewRef = wv
+                    BrowserSessionHolder.setNavState(wv.canGoBack(), wv.canGoForward())
+                    if (!reusedOrRestored) {
+                        wv.loadDataWithBaseURL(HOME_URL, homeHtml, "text/html", "UTF-8", null)
+                    } else {
+                        wv.post {
+                            val sy = BrowserSessionHolder.scrollY.value
+                            if (sy > 0 && wv.scrollY == 0) wv.scrollTo(0, sy)
+                        }
+                    }
+                    wv
                 }
             )
 
@@ -701,7 +717,7 @@ fun WebViewBrowserToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     OutlinedButton(
-                                        onClick = { rawMode = false },
+                                        onClick = { BrowserSessionHolder.setRawMode(false) },
                                         modifier = Modifier.height(48.dp)
                                     ) {
                                         Icon(Icons.Outlined.Language, contentDescription = null, modifier = Modifier.size(16.dp))

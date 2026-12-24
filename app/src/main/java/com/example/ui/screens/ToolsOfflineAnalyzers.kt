@@ -50,6 +50,7 @@ import com.example.common.ComparerEngine
 import com.example.common.DecoderEngine
 import com.example.common.DiffType
 import com.example.common.JwtInspector
+import com.example.common.JwtSignatureStatus
 import com.example.common.SequencerEngine
 import com.example.ui.MainViewModel
 import com.example.ui.components.CodePanel
@@ -76,6 +77,7 @@ fun DecoderToolScreen(onBack: () -> Unit) {
     var input by remember { mutableStateOf("") }
     var output by remember { mutableStateOf("") }
     var mode by remember { mutableStateOf(CodecMode.URL) }
+    var chainSteps by remember { mutableStateOf<List<Pair<CodecMode, Boolean>>>(emptyList()) }
     val smart = remember(input) { DecoderEngine.smartDecode(input) }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -122,24 +124,62 @@ fun DecoderToolScreen(onBack: () -> Unit) {
                         onClick = { output = DecoderEngine.encode(input, mode) },
                         modifier = Modifier.height(48.dp).testTag("decoder_encode_btn")
                     ) { Text(if (s.isRtl) "ترميز" else "Encode", maxLines = 1) }
-                    if (output.isNotEmpty()) {
+                    OutlinedButton(
+                        onClick = {
+                            chainSteps = chainSteps + (mode to false)
+                            output = DecoderEngine.applyChain(input, chainSteps)
+                        },
+                        modifier = Modifier.height(48.dp)
+                    ) { Text("+Dec Chain", maxLines = 1) }
+                    OutlinedButton(
+                        onClick = {
+                            chainSteps = chainSteps + (mode to true)
+                            output = DecoderEngine.applyChain(input, chainSteps)
+                        },
+                        modifier = Modifier.height(48.dp)
+                    ) { Text("+Enc Chain", maxLines = 1) }
+                    if (chainSteps.isNotEmpty()) {
                         OutlinedButton(
-                            onClick = { input = output },
+                            onClick = { chainSteps = emptyList() },
                             modifier = Modifier.height(48.dp)
-                        ) { Text(s.decoderChainLabel, maxLines = 1) }
+                        ) { Text(s.clear, maxLines = 1) }
+                    }
+                }
+            }
+            if (chainSteps.isNotEmpty()) {
+                item {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("${s.decoderChainLabel}:", style = MaterialTheme.typography.labelSmall)
+                        chainSteps.forEachIndexed { idx, (m, isEnc) ->
+                            PillTag("${idx + 1}. ${if (isEnc) "Enc" else "Dec"}(${m.label})", CyberCyan)
+                        }
                     }
                 }
             }
             item {
+                val inBytes = input.toByteArray(Charsets.UTF_8).size
+                val outBytes = output.toByteArray(Charsets.UTF_8).size
                 Row(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(s.decoderOutputLabel, style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "${s.decoderOutputLabel} ($inBytes B → $outBytes B)",
+                        style = MaterialTheme.typography.titleSmall
+                    )
                     if (output.isNotEmpty()) {
-                        OutlinedButton(onClick = { ShareHelper.copyToClipboard(context, s.decoderOutputLabel, output) }) {
-                            Text(s.copy, maxLines = 1)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedButton(onClick = { ShareHelper.copyToClipboard(context, s.decoderOutputLabel, output) }) {
+                                Text(s.copy, maxLines = 1)
+                            }
+                            OutlinedButton(onClick = { ShareHelper.shareTextFile(context, "decoded_output.txt", output, "text/plain") }) {
+                                Text(s.share, maxLines = 1)
+                            }
                         }
                     }
                 }
@@ -179,8 +219,13 @@ fun JwtInspectorToolScreen(onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     val s = LocalAppStrings.current
     var tokenInput by remember { mutableStateOf("") }
+    var secretOrPem by remember { mutableStateOf("") }
     val result = remember(tokenInput) {
         if (tokenInput.isBlank()) null else JwtInspector.inspect(tokenInput)
+    }
+    val verifyResult = remember(tokenInput, secretOrPem) {
+        if (tokenInput.isBlank() || secretOrPem.isBlank()) null
+        else JwtInspector.verifySignature(tokenInput, secretOrPem)
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -201,6 +246,16 @@ fun JwtInspectorToolScreen(onBack: () -> Unit) {
                         maxLines = 6,
                         modifier = Modifier.fillMaxWidth().testTag("jwt_input")
                     )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = secretOrPem,
+                        onValueChange = { secretOrPem = it },
+                        label = { Text("Optional HMAC secret or RSA public key PEM (offline verify)") },
+                        textStyle = MonoCodeStyle,
+                        minLines = 1,
+                        maxLines = 4,
+                        modifier = Modifier.fillMaxWidth().testTag("jwt_secret_input")
+                    )
                 }
             }
             if (result != null && !result.validFormat) {
@@ -218,6 +273,19 @@ fun JwtInspectorToolScreen(onBack: () -> Unit) {
                         PillTag("ALG: ${result.algorithm}", if (result.algorithm.equals("none", true)) CoralRed else CyberCyan)
                         if (result.tokenType.isNotBlank()) PillTag(result.tokenType, BurpOrange)
                         PillTag(result.expiryStatus, if (result.isExpired) AmberWarn else EmeraldOk)
+                        verifyResult?.let { vr ->
+                            val vc = when (vr.status) {
+                                JwtSignatureStatus.VALID -> EmeraldOk
+                                JwtSignatureStatus.INVALID -> CoralRed
+                                JwtSignatureStatus.UNSUPPORTED, JwtSignatureStatus.ERROR -> AmberWarn
+                                JwtSignatureStatus.UNVERIFIED -> CyberCyan
+                            }
+                            PillTag(vr.status.label, vc)
+                        }
+                    }
+                    verifyResult?.let { vr ->
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(vr.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 if (result.warnings.isNotEmpty()) {
@@ -273,7 +341,9 @@ fun ComparerToolScreen(vm: MainViewModel, onBack: () -> Unit) {
     val s = LocalAppStrings.current
     val left by vm.comparerLeft.collectAsStateWithLifecycle()
     val right by vm.comparerRight.collectAsStateWithLifecycle()
+    var sideBySide by remember { mutableStateOf(false) }
     val diff = remember(left, right) { ComparerEngine.diff(left, right) }
+    val httpSummary = remember(left, right) { ComparerEngine.summarizeHttpComparison(left, right) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         ToolTopBar(title = s.toolComparerTitle, subtitle = s.toolComparerSub, onBack = onBack)
@@ -308,12 +378,52 @@ fun ComparerToolScreen(vm: MainViewModel, onBack: () -> Unit) {
             item {
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    PillTag("+${diff.addedCount} ${if (s.isRtl) "مضاف" else "added"}", EmeraldOk)
-                    PillTag("-${diff.removedCount} ${if (s.isRtl) "محذوف" else "removed"}", CoralRed)
-                    PillTag("~${diff.modifiedCount} ${if (s.isRtl) "معدّل" else "modified"}", AmberWarn)
-                    PillTag("=${diff.equalCount} ${if (s.isRtl) "متطابق" else "same"}", CyberCyan)
+                    FilterChip(selected = !sideBySide, onClick = { sideBySide = false }, label = { Text("Unified", maxLines = 1) })
+                    FilterChip(selected = sideBySide, onClick = { sideBySide = true }, label = { Text("Side-by-Side", maxLines = 1) })
+                    PillTag("+${diff.addedCount}", EmeraldOk)
+                    PillTag("-${diff.removedCount}", CoralRed)
+                    PillTag("~${diff.modifiedCount}", AmberWarn)
+                    PillTag("=${diff.equalCount}", CyberCyan)
+                    if (left.isNotBlank()) {
+                        OutlinedButton(onClick = { vm.sendRawToRepeater("GET", "http://127.0.0.1:8080/", "", left) }) {
+                            Text("L → ${s.sendToRepeater}", maxLines = 1)
+                        }
+                    }
+                }
+            }
+            if (left.isNotBlank() || right.isNotBlank()) {
+                item {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, BorderSubtle),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    "Length: ${httpSummary.leftLength} B → ${httpSummary.rightLength} B (Δ ${if (httpSummary.lengthDelta >= 0) "+" else ""}${httpSummary.lengthDelta} B)",
+                                    fontFamily = MonoFontFamily, fontSize = 11.sp, color = CyberCyan
+                                )
+                                if (httpSummary.leftStatus != "—" || httpSummary.rightStatus != "—") {
+                                    Text(
+                                        "Status: ${httpSummary.leftStatus} → ${httpSummary.rightStatus}",
+                                        fontFamily = MonoFontFamily, fontSize = 11.sp,
+                                        color = if (httpSummary.statusChanged) AmberWarn else EmeraldOk
+                                    )
+                                }
+                                if (httpSummary.changedHeaders.isNotEmpty()) {
+                                    Text(
+                                        "Changed headers: ${httpSummary.changedHeaders.joinToString(", ")}",
+                                        fontFamily = MonoFontFamily, fontSize = 10.sp, color = BurpOrange
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
             if (diff.addedCount == 0 && diff.removedCount == 0 && diff.modifiedCount == 0 && (left.isNotEmpty() || right.isNotEmpty())) {
@@ -335,21 +445,46 @@ fun ComparerToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                     DiffType.EQUAL -> " "
                 }
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(bg, RoundedCornerShape(4.dp))
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                    ) {
-                        if (line.type == DiffType.MODIFIED) {
-                            Text("- ${line.leftText}", fontFamily = MonoFontFamily, fontSize = 11.sp, color = CoralRed)
-                            Text("+ ${line.rightText}", fontFamily = MonoFontFamily, fontSize = 11.sp, color = EmeraldOk)
-                        } else {
+                    if (sideBySide) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(bg, RoundedCornerShape(4.dp))
+                                .padding(horizontal = 6.dp, vertical = 3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Text(
-                                "$prefix ${if (line.type == DiffType.ADDED) line.rightText else line.leftText}",
+                                text = line.leftText,
                                 fontFamily = MonoFontFamily,
-                                fontSize = 11.sp
+                                fontSize = 10.sp,
+                                color = if (line.type == DiffType.REMOVED || line.type == DiffType.MODIFIED) CoralRed else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
                             )
+                            Text(
+                                text = line.rightText,
+                                fontFamily = MonoFontFamily,
+                                fontSize = 10.sp,
+                                color = if (line.type == DiffType.ADDED || line.type == DiffType.MODIFIED) EmeraldOk else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(bg, RoundedCornerShape(4.dp))
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            if (line.type == DiffType.MODIFIED) {
+                                Text("- ${line.leftText}", fontFamily = MonoFontFamily, fontSize = 11.sp, color = CoralRed)
+                                Text("+ ${line.rightText}", fontFamily = MonoFontFamily, fontSize = 11.sp, color = EmeraldOk)
+                            } else {
+                                Text(
+                                    "$prefix ${if (line.type == DiffType.ADDED) line.rightText else line.leftText}",
+                                    fontFamily = MonoFontFamily,
+                                    fontSize = 11.sp
+                                )
+                            }
                         }
                     }
                 }
@@ -359,11 +494,15 @@ fun ComparerToolScreen(vm: MainViewModel, onBack: () -> Unit) {
 }
 
 @Composable
-fun SequencerToolScreen(onBack: () -> Unit) {
+fun SequencerToolScreen(onBack: () -> Unit, vm: MainViewModel? = null) {
     BackHandler(onBack = onBack)
+    val context = LocalContext.current
     val s = LocalAppStrings.current
+    val history = vm?.history?.collectAsStateWithLifecycle()?.value.orEmpty()
     var samples by remember { mutableStateOf("") }
+    var extractKey by remember { mutableStateOf("JSESSIONID") }
     val analysis = remember(samples) { SequencerEngine.analyze(samples) }
+    val disclaimer = remember(analysis.sampleCount) { SequencerEngine.sampleSizeDisclaimer(analysis.sampleCount) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         ToolTopBar(title = s.toolSequencerTitle, subtitle = s.toolSequencerSub, onBack = onBack)
@@ -372,6 +511,50 @@ fun SequencerToolScreen(onBack: () -> Unit) {
             contentPadding = PaddingValues(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            if (history.isNotEmpty()) {
+                item {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        shape = MaterialTheme.shapes.medium,
+                        border = BorderStroke(1.dp, BorderSubtle),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Extract from HTTP History (${history.size})", style = MaterialTheme.typography.labelLarge)
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                OutlinedTextField(
+                                    value = extractKey,
+                                    onValueChange = { extractKey = it },
+                                    label = { Text("Cookie / Header / JSON field / Regex") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                OutlinedButton(onClick = {
+                                    val vals = SequencerEngine.extractFromCookieHeader(history.map { it.responseHeaders }, extractKey)
+                                    if (vals.isNotEmpty()) samples = vals.joinToString("\n")
+                                }) { Text("Cookie", maxLines = 1) }
+                                OutlinedButton(onClick = {
+                                    val vals = SequencerEngine.extractFromHeader(history.map { it.responseHeaders }, extractKey)
+                                    if (vals.isNotEmpty()) samples = vals.joinToString("\n")
+                                }) { Text("Header", maxLines = 1) }
+                                OutlinedButton(onClick = {
+                                    val vals = SequencerEngine.extractFromJsonField(history.map { it.responseBody }, extractKey)
+                                    if (vals.isNotEmpty()) samples = vals.joinToString("\n")
+                                }) { Text("JSON", maxLines = 1) }
+                                OutlinedButton(onClick = {
+                                    val vals = SequencerEngine.extractFromRegex(history.map { it.responseBody + "\n" + it.responseHeaders }, extractKey)
+                                    if (vals.isNotEmpty()) samples = vals.joinToString("\n")
+                                }) { Text("Regex", maxLines = 1) }
+                            }
+                        }
+                    }
+                }
+            }
             item {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     OutlinedTextField(
@@ -406,6 +589,7 @@ fun SequencerToolScreen(onBack: () -> Unit) {
                                     if (analysis.estimatedTotalBits >= 80) EmeraldOk else if (analysis.estimatedTotalBits >= 48) AmberWarn else CoralRed
                                 )
                             }
+                            Text(disclaimer, style = MaterialTheme.typography.bodySmall, color = AmberWarn)
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                 Text(
                                     "Samples: ${analysis.sampleCount} (${analysis.uniqueCount} unique) · Avg Len: ${"%.1f".format(analysis.avgLength)}",
@@ -422,6 +606,10 @@ fun SequencerToolScreen(onBack: () -> Unit) {
                                     if (analysis.hasSymbols) PillTag("sym", AmberWarn)
                                 }
                             }
+                            OutlinedButton(onClick = {
+                                val report = "Sequencer Report\nSamples: ${analysis.sampleCount} (${analysis.uniqueCount} unique)\nRating: ${analysis.rating}\nShannon: ${"%.2f".format(analysis.shannonEntropyPerChar)} bits/char\nEstimated Bits: ${"%.1f".format(analysis.estimatedTotalBits)}\nNote: $disclaimer"
+                                ShareHelper.shareTextFile(context, "sequencer_report.txt", report, "text/plain")
+                            }) { Text(s.export, maxLines = 1) }
                         }
                     }
                 }

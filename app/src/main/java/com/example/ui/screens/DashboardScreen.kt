@@ -49,20 +49,25 @@ import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -116,7 +121,11 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
     val projects by vm.projects.collectAsStateWithLifecycle()
     val activeProjectId by vm.activeProjectId.collectAsStateWithLifecycle()
     val caFingerprint by vm.caFingerprint.collectAsStateWithLifecycle()
+    val caHealth by vm.caHealth.collectAsStateWithLifecycle()
+    val leafResult by vm.lastLeafVerification.collectAsStateWithLifecycle()
     val redirectedApps by vm.redirectedApps.collectAsStateWithLifecycle()
+    var showVerifyLeafDialog by remember { mutableStateOf(false) }
+    var leafHostInput by remember { mutableStateOf("localhost") }
 
     val savedPos = remember { vm.getScrollPosition("dashboard") }
     val listState = rememberLazyListState(savedPos.first, savedPos.second)
@@ -291,6 +300,30 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            caHealth?.let { h ->
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "Serial: ${h.serialHex} · SHA-1: ${h.fingerprintSha1.take(29)}… · Leaf cache: ${h.cachedLeafHostsCount}",
+                                    fontFamily = MonoFontFamily,
+                                    fontSize = 10.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2
+                                )
+                                Text(
+                                    text = "Valid: ${h.validFrom.take(16)} → ${h.validUntil.take(16)}",
+                                    fontFamily = MonoFontFamily,
+                                    fontSize = 10.sp,
+                                    color = if (h.isCurrentlyValid) EmeraldOk else CoralRed,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = h.trustNotes,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = AmberWarn
+                                )
+                            }
                         }
                         Spacer(modifier = Modifier.height(10.dp))
                         Row(
@@ -311,6 +344,14 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                                 Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(s.exportPem, maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = { showVerifyLeafDialog = true },
+                                modifier = Modifier.testTag("verify_leaf_ca_button")
+                            ) {
+                                Icon(Icons.Outlined.VerifiedUser, contentDescription = s.caVerifyLeafBtn, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(s.caVerifyLeafBtn, maxLines = 1)
                             }
                             OutlinedButton(
                                 onClick = { ShareHelper.copyToClipboard(context, "CA SHA-256", caFingerprint) },
@@ -443,6 +484,52 @@ fun DashboardScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                 }
             }
         }
+    }
+
+    if (showVerifyLeafDialog) {
+        AlertDialog(
+            onDismissRequest = { showVerifyLeafDialog = false },
+            title = { Text(s.caVerifyLeafBtn) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        OutlinedTextField(
+                            value = leafHostInput,
+                            onValueChange = { leafHostInput = it },
+                            label = { Text(s.caVerifyHostHint) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        leafResult?.let { lr ->
+                            val ok = lr.signedByRootCa && lr.validDates && lr.matchesSan
+                            Surface(
+                                color = (if (ok) EmeraldOk else CoralRed).copy(alpha = 0.1f),
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, if (ok) EmeraldOk else CoralRed),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("${lr.host} — ${if (ok) "VERIFIED" else "CHECK FAILED"}", fontWeight = FontWeight.Bold, color = if (ok) EmeraldOk else CoralRed, fontSize = 12.sp)
+                                    Text("Signed by Root CA: ${lr.signedByRootCa} · Valid Dates: ${lr.validDates} · SAN Match: ${lr.matchesSan}", fontFamily = MonoFontFamily, fontSize = 10.sp)
+                                    Text("SANs: ${lr.sanEntries.joinToString(", ")}", fontFamily = MonoFontFamily, fontSize = 10.sp)
+                                    Text("Serial: ${lr.serialHex}", fontFamily = MonoFontFamily, fontSize = 10.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = { vm.verifyLeafHost(leafHostInput) }) {
+                    Text(s.caVerifyLeafBtn)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showVerifyLeafDialog = false }) {
+                    Text(s.close)
+                }
+            }
+        )
     }
 }
 

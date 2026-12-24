@@ -1,37 +1,42 @@
 # BurpDroid — Local HTTP Traffic Inspector & QA Replay Tool
 
-**BurpDroid** is a mobile-native local HTTP/HTTPS debugging proxy, traffic inspector, request replay workbench, and passive QA security analyzer built with Kotlin, Jetpack Compose, Material 3 Dark (Burp Suite-inspired), Room, OkHttp 4.12 + Brotli, and BouncyCastle.
+**BurpDroid** is a mobile-native local HTTP/HTTPS debugging proxy, traffic inspector, request replay workbench, and defensive passive security analysis platform built with Kotlin, Jetpack Compose, Material 3 (Dark & Light themes), Room (v3), OkHttp 4.12 + Brotli, and BouncyCastle.
 
-> **Authorized Testing Only:** BurpDroid is designed strictly for QA engineers and security professionals testing their own applications and labs (e.g., OWASP WebGoat, DVWA, local staging servers). Every active tool enforces a **default-deny Target Scope** check before sending any network request.
+> **Authorized Testing Only:** BurpDroid is designed strictly for QA engineers and security professionals testing their own applications and labs (e.g., OWASP WebGoat, DVWA, local staging servers). Every active tool enforces a **default-deny Target Scope** check before sending any network request. Active exploit/injection probe templates and exploit wordlists are intentionally omitted.
 
 ## Highlights (EN)
-- **Local HTTP/HTTPS Proxy (`127.0.0.1:8080`)**: HTTP/1.1 + CONNECT TLS termination via dynamic BouncyCastle Root CA and per-host leaf certs, Keep-Alive, chunked/GZIP/Brotli decoding, optional upstream HTTP/SOCKS5 proxy, Android 14 `specialUse` foreground service.
-- **Global Intercept ON/OFF & Live Editing**: Persistent global workbench bar with Intercept ON/OFF switch, queued count, and Emergency Network Restoration. Pause in-flight traffic, edit method, URL, headers, and body, then Forward, Drop, or send to Repeater. Turning Intercept OFF keeps the proxy and history recording cleanly.
-- **Network Restoration Safety (Issue 4 Fix)**: Backs up previous `settings get global http_proxy` before changing it, isolates UID-based redirection inside `BURPDROID_NAT` (never flushing unrelated firewall rules), cleans up on service stop / task removal / destroy, provides one-tap **Emergency Network Restoration**, and includes a Magisk `service.sh` boot cleanup guard.
-- **Unified HTTP History, Resource Categories & Filters**: Persisted in Room (v2 with `MIGRATION_1_2`) including `resourceCategory`, `mimeType`, and `sourceApp`, with 1.5s duplicate suppression on extension ingest. Filter by domain/URL, method, status class, MIME type, resource category (`Document`, `API / XHR`, `JS`, `CSS`, `Image`, `Favicon`, `Font`, `Media`, `Other`), **Hide Static**, or **Show All**.
-- **Integrated Browser (Mode A & Mode B)**: Normal rendered WebView view with JS/DOM storage/cookies/downloads, explicit SSL error prompt (never silent bypass), and a prominent **Raw Response** toggle displaying syntax-highlighted proxy-captured HTTP headers/body (or DOM snapshot fallback) while keeping the WebView mounted to preserve page state.
-- **Per-App Interception**: Dedicated screen listing installed apps with **names and real app icons**, browser filtering, persistent enable/disable toggles, and root UID-based `BURPDROID_NAT` routing.
-- **Multi-Language Syntax Highlighting (Dark & Light)**: Pure-Compose highlighter for HTTP, HTML, XML, JSON, JavaScript, CSS, and plain text in both read-only viewers (line numbers, wrap, copy, theme toggle) and live code editors.
-- **Complete Arabic (RTL) & English (LTR) Localization**: Instant live language switching, persistent preference, proper RTL layouts with LTR technical blocks for URLs, methods, headers, and code.
-- **Quetta Extension (`burpdroid.crx`) & Magisk Root**: Pre-built signed CRX3 extension (`extension/burpdroid.crx`), Conscrypt APEX-aware temp CA mount, and flashable Magisk module `.zip` (`v1.1.0`) with boot cleanup guard.
-- **Multi-Tab Repeater, Intruder, Offline Analyzers & QA Suite**: Decoder, JWT Inspector, Comparer, Sequencer, Passive Findings, Match & Replace, Cookie Editor, Sessions, OpenAPI/Postman Import, Markdown Reports, JSON Export/Import, and in-process Kotlin plugins.
+- **Local HTTP/HTTPS Proxy (`127.0.0.1:8080`)**: HTTP/1.1 + CONNECT TLS termination via dynamic BouncyCastle Root CA (`CaHealthReport` with serial, SHA-1, validity, pinning notes, and per-host leaf certificate verification), Keep-Alive, chunked/GZIP/Deflate/Brotli decoding, optional upstream HTTP/SOCKS5 proxy, and Android 14 `specialUse` foreground service.
+- **Persistent Embedded Browser & Dual Modes**: WebView persists across screen switches (`BrowserSessionHolder`), preserves cookies/JS/DOM/downloads, uses explicit SSL error dialogs (never silent bypass), and toggles between **Browser View** and **Raw Response**.
+- **Global Intercept ON/OFF & Safe Network Restoration**: Persistent workbench bar with Intercept ON/OFF switch, queued count, and **Emergency Network Restoration**. Isolated `BURPDROID_NAT` UID chain, persisted proxy backups, service cleanup hooks, and Magisk `service.sh` boot cleanup guard.
+- **Enhanced Repeater, Payload Substitution Engine, Decoder & Comparer**:
+  - **Repeater**: Multi-tab immutable editor, duplicate tab, `followRedirects` toggle, `Content-Length` hint, per-tab request history (last 20), cross-tool handoffs, and strict Target Scope gating.
+  - **Intruder (Payload Substitution Engine)**: Benign generators (`Gen 1..20`, `Gen Dates`, `Gen UUIDs`), processing rules (prefix, suffix, URL/Base64 encode), Pause/Stop/Resume, JSON + CSV export, and strict Scope enforcement (no bundled exploit wordlists).
+  - **Decoder**: URL, Base64, Base64URL, Hex, HTML, Unicode, Binary, JSON Escape, GZIP, Deflate (2 MB cap), transform chains, byte delta, and share.
+  - **Comparer**: Unified & Side-by-Side diffs, HTTP comparison summary (status, length delta, changed headers), and `Send to Repeater`.
+- **Advanced Defensive Analysis**:
+  - **Passive Analyzer**: Zero-extra-request defensive rules across 10 groups with OWASP/CWE references, confidence levels, and masked secrets.
+  - **JWT Inspector**: Real offline `HS256/384/512` and `RS256/384/512` signature verification using user-supplied secrets/PEM keys (`alg: "none"` rejected as `INVALID`).
+  - **Sequencer**: Entropy analysis with Cookie/Header/JSON/Regex extractors, sample-size disclaimer, and export.
+  - **Workspaces & Logs**: API Analysis Workspace, Session & Auth Inspector, Logger, WebSocket search/direction filter/export, and richer Target/Site Map metadata (`contentTypes`, `sourceApps`).
+- **Platform Features (Room v3 `MIGRATION_2_3`)**: Project Manager (rename, delete confirm, notes in JSON archive), Global Search, Notes & Evidence (Markdown + zero-permission Android Photo Picker URI), Local Workflow Automation sequences, Reporting (**PDF via `PdfDocument`, HTML, JSON, CSV, Markdown**), Match & Replace (`URL` target + hit counts), Extensions Manager metadata/API docs (preserving `extension/burpdroid.crx`), and Dark + Light App Theme.
+- **Complete Arabic (RTL) & English (LTR) Localization**: Instant live switching, persistent preference, proper RTL layouts with LTR technical blocks.
+- **Multi-Language Syntax Highlighting**: `AUTO`, `HTTP`, `HTML`, `XML`, `JSON`, `JAVASCRIPT`, `CSS`, `URL_ENCODED`, and `PLAIN` in Dark & Light palettes.
 
 ## نبذة مختصرة (AR)
-**BurpDroid** هو وكيل تصحيح أخطاء HTTP/HTTPS محلي لتطبيقات أندرويد، مصمم لمهندسي الجودة (QA) واختبار الأمان المصرّح به على الأنظمة والمختبرات المملوكة.
+**BurpDroid** هو وكيل تصحيح أخطاء HTTP/HTTPS محلي ومنصة تحليل أمان سلبية لتطبيقات أندرويد، مصمم لمهندسي الجودة (QA) واختبار الأمان المصرّح به على الأنظمة والمختبرات المملوكة.
 
-- واجهة داكنة احترافية مستوحاة من Burp Suite مع دعم كامل للغتين **العربية (RTL)** و**الإنجليزية (LTR)** مع إبقاء الروابط والترويسات والشيفرة البرمجية باتجاهها التقني `LTR`.
-- شريط تحكم عام دائم للتبديل بين **الاعتراض مُفعَّل / متوقف** مع زر **استعادة الشبكة الطارئة** وسلسلة `BURPDROID_NAT` معزولة لا تمس قواعد جدار الحماية الأخرى.
-- **متصفح مدمج بوضعين**: عرض الصفحة الطبيعي وعرض **الاستجابة الخام** بتلوين الشيفرة مع الحفاظ على حالة المتصفح.
-- شاشة مستقلة لاختيار **اعتراض التطبيقات** مع عرض أسماء التطبيقات وأيقوناتها الفعلية.
-- تلوين شيفرة احترافي (داكن/فاتح) لـ HTTP و HTML و XML و JSON و JavaScript و CSS.
+- واجهة احترافية تدعم **الوضع الداكن والفاتح** مع دعم كامل للغتين **العربية (RTL)** و**الإنجليزية (LTR)** وإبقاء الروابط والترويسات والشيفرة البرمجية باتجاهها التقني `LTR`.
+- متصفح مدمج مستمر عبر التنقل بين الشاشات مع التبديل بين عرض الصفحة الطبيعي و**الاستجابة الخام**، واعتراض حي للطلبات مع زر **استعادة الشبكة الطارئة**.
+- أدوات تحليل متقدمة بدون إرسال طلبات استغلالية: مكرر الطلبات (Repeater)، محرك استبدال الحمولات الحميدة (Intruder)، فك/ترميز السلاسل (Decoder)، المقارنة الجانبية والموحدة (Comparer)، فحص توقيع JWT دون اتصال، المحلل السلبي بمرجع OWASP/CWE، ومساحة API وفاحص الجلسات.
+- قاعدة بيانات Room v3 مع الملاحظات والأدلة (منتقي الصور بدون أذونات)، البحث الشامل، أتمتة سير العمل المحلي، وتصدير التقارير بصيغ **PDF و HTML و JSON و CSV و Markdown**.
 
 ## Documentation
 - [`SECURITY.md`](SECURITY.md) — Responsible use, scope safety guarantee, and no-DCL policy.
-- [`docs/USAGE_AR.md`](USAGE_AR.md) — دليل الاستخدام السريع بالعربية.
+- [`docs/USAGE_AR.md`](docs/USAGE_AR.md) — دليل الاستخدام السريع بالعربية.
 - [`docs/CA_SETUP.md`](docs/CA_SETUP.md) — Installing the dynamic local Root CA certificate.
 - [`docs/QUETTA_AND_MAGISK_SETUP.md`](docs/QUETTA_AND_MAGISK_SETUP.md) — Quetta `burpdroid.crx`, Magisk Root, `BURPDROID_NAT` safety & Emergency Restore (EN + AR).
 - [`docs/SCOPE.md`](docs/SCOPE.md) — How Target Scope wildcard & exclude enforcement works.
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Package layering, DI, Room schema, and version notes.
 - [`docs/CI_BUILD.md`](docs/CI_BUILD.md) — GitHub Actions CI & signed Release workflows.
-- [`docs/FEATURE_STATUS.md`](docs/FEATURE_STATUS.md) — Honest DONE / PARTIAL / TODO matrix & Issues 1–10 release notes.
-- [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) — Verified build & unit/Robolectric test results.
+- [`docs/FEATURE_STATUS.md`](docs/FEATURE_STATUS.md) — Honest DONE / PARTIAL / EXCLUDED matrix & unit-tested vs device-unverified status.
+- [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) — Verified build & unit/Robolectric test results (33/33 passed).

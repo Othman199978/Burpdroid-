@@ -16,9 +16,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         FindingEntity::class,
         SessionPresetEntity::class,
         CookieEntryEntity::class,
-        AuditLogEntity::class
+        AuditLogEntity::class,
+        NoteEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class BurpDroidDatabase : RoomDatabase() {
@@ -30,6 +31,7 @@ abstract class BurpDroidDatabase : RoomDatabase() {
     abstract fun sessionPresetDao(): SessionPresetDao
     abstract fun cookieEntryDao(): CookieEntryDao
     abstract fun auditLogDao(): AuditLogDao
+    abstract fun noteDao(): NoteDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -37,6 +39,35 @@ abstract class BurpDroidDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE http_history ADD COLUMN resourceCategory TEXT NOT NULL DEFAULT 'OTHER'")
                 db.execSQL("ALTER TABLE http_history ADD COLUMN mimeType TEXT NOT NULL DEFAULT ''")
                 db.execSQL("ALTER TABLE http_history ADD COLUMN sourceApp TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE findings ADD COLUMN confidence TEXT NOT NULL DEFAULT 'MEDIUM'")
+                db.execSQL("ALTER TABLE findings ADD COLUMN owaspCategory TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE findings ADD COLUMN cweId TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE findings ADD COLUMN explanation TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE findings ADD COLUMN reproductionSteps TEXT NOT NULL DEFAULT ''")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS notes (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        projectId INTEGER NOT NULL,
+                        historyId INTEGER,
+                        title TEXT NOT NULL,
+                        contentMarkdown TEXT NOT NULL,
+                        tags TEXT NOT NULL,
+                        attachmentUri TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS idx_history_project_time ON http_history(projectId, timestamp)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS idx_history_host ON http_history(host)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS idx_findings_project_sev ON findings(projectId, severity)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS idx_notes_project_time ON notes(projectId, updatedAt)")
             }
         }
 
@@ -50,7 +81,7 @@ abstract class BurpDroidDatabase : RoomDatabase() {
                     BurpDroidDatabase::class.java,
                     "burpdroid.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { instance = it }
             }

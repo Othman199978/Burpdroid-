@@ -298,6 +298,7 @@ class ProxyServer(
             val mrRules = repository.currentMatchReplaceModels()
             val mrReq = matchReplaceEngine.apply(mrRules, true, fullUrl, method, reqContentType, reqHeadersText, reqBodyText)
             if (mrReq.appliedEvents.isNotEmpty()) {
+                if (mrReq.urlText.isNotBlank()) fullUrl = mrReq.urlText
                 reqHeadersText = mrReq.headersText
                 reqBodyText = mrReq.bodyText
                 reqBodyBytes = reqBodyText.toByteArray(StandardCharsets.UTF_8)

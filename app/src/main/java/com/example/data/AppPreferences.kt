@@ -41,6 +41,9 @@ class AppPreferences(context: Context) {
     private val _syntaxLightTheme = MutableStateFlow(prefs.getBoolean(KEY_SYNTAX_LIGHT_THEME, false))
     val syntaxLightTheme: StateFlow<Boolean> = _syntaxLightTheme.asStateFlow()
 
+    private val _darkAppTheme = MutableStateFlow(prefs.getBoolean(KEY_DARK_APP_THEME, true))
+    val darkAppTheme: StateFlow<Boolean> = _darkAppTheme.asStateFlow()
+
     private val _interceptEnabledPersisted = MutableStateFlow(prefs.getBoolean(KEY_INTERCEPT_ENABLED, false))
     val interceptEnabledPersisted: StateFlow<Boolean> = _interceptEnabledPersisted.asStateFlow()
 
@@ -134,6 +137,11 @@ class AppPreferences(context: Context) {
         _syntaxLightTheme.value = light
     }
 
+    fun setDarkAppTheme(dark: Boolean) {
+        prefs.edit().putBoolean(KEY_DARK_APP_THEME, dark).apply()
+        _darkAppTheme.value = dark
+    }
+
     fun setSelectedInterceptPackages(packages: Set<String>) {
         val clean = packages.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         prefs.edit().putStringSet(KEY_SELECTED_INTERCEPT_PKGS, clean).apply()
@@ -211,6 +219,7 @@ class AppPreferences(context: Context) {
         private const val KEY_INTERCEPT_ENABLED = "intercept_enabled"
         private const val KEY_HISTORY_HIDE_STATIC = "history_hide_static"
         private const val KEY_SYNTAX_LIGHT_THEME = "syntax_light_theme"
+        private const val KEY_DARK_APP_THEME = "dark_app_theme"
         private const val KEY_SELECTED_INTERCEPT_PKGS = "selected_intercept_pkgs"
         private const val KEY_APPLIED_SYS_PROXY = "applied_sys_proxy"
         private const val KEY_PREV_SYS_PROXY = "prev_sys_proxy"

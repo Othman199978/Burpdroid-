@@ -79,7 +79,25 @@ data class FindingEntity(
     val url: String,
     val evidence: String,
     val recommendation: String,
+    val confidence: String = "MEDIUM", // HIGH, MEDIUM, LOW
+    val owaspCategory: String = "",
+    val cweId: String = "",
+    val explanation: String = "",
+    val reproductionSteps: String = "",
     val timestamp: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "notes")
+data class NoteEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val projectId: Long = 1L,
+    val historyId: Long? = null,
+    val title: String,
+    val contentMarkdown: String,
+    val tags: String = "",
+    val attachmentUri: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
 )
 
 @Entity(tableName = "session_presets")

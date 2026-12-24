@@ -992,6 +992,25 @@ private fun SiteMapTab(vm: MainViewModel) {
                                 PillTag(p.methods.joinToString("/"), BurpOrange)
                                 Text("×${p.count}", fontFamily = MonoFontFamily, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
+                            if (p.contentTypes.isNotEmpty() || p.sourceApps.isNotEmpty()) {
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                    Text(
+                                        text = buildString {
+                                            if (p.contentTypes.isNotEmpty()) append(p.contentTypes.joinToString(", "))
+                                            if (p.sourceApps.isNotEmpty()) {
+                                                if (isNotEmpty()) append(" · ")
+                                                append(p.sourceApps.joinToString(", "))
+                                            }
+                                        },
+                                        fontFamily = MonoFontFamily,
+                                        fontSize = 9.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(start = 24.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1002,9 +1021,20 @@ private fun SiteMapTab(vm: MainViewModel) {
 
 @Composable
 private fun WebSocketsTab(vm: MainViewModel) {
+    val context = LocalContext.current
     val s = LocalAppStrings.current
     val frames by vm.wsFrames.collectAsStateWithLifecycle()
     val syntaxLight by vm.syntaxLightTheme.collectAsStateWithLifecycle()
+    var wsQuery by remember { mutableStateOf("") }
+    var dirFilter by remember { mutableStateOf("ALL") }
+
+    val filtered = remember(frames, wsQuery, dirFilter) {
+        frames.filter { f ->
+            val dOk = dirFilter == "ALL" || f.direction.startsWith(dirFilter)
+            val qOk = wsQuery.isBlank() || f.url.contains(wsQuery, true) || f.payloadPreview.contains(wsQuery, true) || f.opcodeName.contains(wsQuery, true)
+            dOk && qOk
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -1013,14 +1043,41 @@ private fun WebSocketsTab(vm: MainViewModel) {
     ) {
         if (frames.isNotEmpty()) {
             item {
-                OutlinedButton(onClick = { vm.clearWsFrames() }) {
-                    Icon(Icons.Outlined.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(s.clear)
+                OutlinedTextField(
+                    value = wsQuery,
+                    onValueChange = { wsQuery = it },
+                    placeholder = { Text(s.search) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf("ALL", "CLIENT", "SERVER").forEach { d ->
+                        FilterChip(
+                            selected = dirFilter == d,
+                            onClick = { dirFilter = d },
+                            label = { Text(if (d == "ALL") s.all else d, maxLines = 1) }
+                        )
+                    }
+                    OutlinedButton(onClick = {
+                        val txt = filtered.joinToString("\n") { "[${it.direction}] ${it.opcodeName} ${it.url} (${it.lengthBytes}B): ${it.payloadPreview}" }
+                        ShareHelper.shareTextFile(context, "burpdroid_ws_frames.txt", txt, "text/plain")
+                    }) {
+                        Text(s.export, maxLines = 1)
+                    }
+                    OutlinedButton(onClick = { vm.clearWsFrames() }) {
+                        Icon(Icons.Outlined.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(s.clear, maxLines = 1)
+                    }
                 }
             }
         }
-        if (frames.isEmpty()) {
+        if (filtered.isEmpty()) {
             item {
                 EmptyStateCard(
                     icon = Icons.Outlined.Cable,
@@ -1029,7 +1086,7 @@ private fun WebSocketsTab(vm: MainViewModel) {
                 )
             }
         } else {
-            items(frames, key = { it.id }) { f ->
+            items(filtered, key = { it.id }) { f ->
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
                     shape = RoundedCornerShape(10.dp),

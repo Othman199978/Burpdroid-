@@ -40,12 +40,12 @@ data class ReplayResult(
 class HttpReplayEngine(
     private val repository: BurpDroidRepository
 ) {
-    private fun buildClient(config: ProxyConfig): OkHttpClient {
+    private fun buildClient(config: ProxyConfig, followRedirects: Boolean = false): OkHttpClient {
         val builder = OkHttpClient.Builder()
             .connectTimeout(config.connectTimeoutMs.toLong(), TimeUnit.MILLISECONDS)
             .readTimeout(config.readTimeoutMs.toLong(), TimeUnit.MILLISECONDS)
-            .followRedirects(false)
-            .followSslRedirects(false)
+            .followRedirects(followRedirects)
+            .followSslRedirects(followRedirects)
             .addInterceptor(BrotliInterceptor)
 
         if (config.upstreamType != UpstreamProxyType.NONE && config.upstreamHost.isNotBlank()) {
@@ -77,7 +77,8 @@ class HttpReplayEngine(
         headersText: String,
         bodyText: String,
         source: String = "REPEATER",
-        recordHistory: Boolean = true
+        recordHistory: Boolean = true,
+        followRedirects: Boolean = false
     ): ReplayResult = withContext(Dispatchers.IO) {
         val trimmedUrl = rawUrl.trim()
         val scopeRules = repository.currentScopeModels()
@@ -133,7 +134,7 @@ class HttpReplayEngine(
             }
         }
 
-        val client = buildClient(repository.proxyConfig.value)
+        val client = buildClient(repository.proxyConfig.value, followRedirects = followRedirects)
         val startNs = System.nanoTime()
         return@withContext try {
             client.newCall(reqBuilder.build()).execute().use { resp ->

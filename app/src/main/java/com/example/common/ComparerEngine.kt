@@ -162,4 +162,45 @@ object ComparerEngine {
         }
         return leftSegs to rightSegs
     }
+
+    data class HttpComparisonSummary(
+        val leftStatus: String,
+        val rightStatus: String,
+        val statusChanged: Boolean,
+        val leftLength: Int,
+        val rightLength: Int,
+        val lengthDelta: Int,
+        val changedHeaders: List<String>
+    )
+
+    fun summarizeHttpComparison(leftText: String, rightText: String): HttpComparisonSummary {
+        fun extractMeta(raw: String): Triple<String, Map<String, String>, Int> {
+            val normalized = raw.replace("\r\n", "\n")
+            val sep = normalized.indexOf("\n\n")
+            val head = if (sep >= 0) normalized.substring(0, sep) else normalized
+            val bodyLen = if (sep >= 0) normalized.length - (sep + 2) else raw.length
+            val lines = head.lines()
+            val first = lines.firstOrNull().orEmpty().trim()
+            val headers = mutableMapOf<String, String>()
+            lines.drop(1).forEach { l ->
+                val c = l.indexOf(':')
+                if (c > 0) headers[l.substring(0, c).trim().lowercase()] = l.substring(c + 1).trim()
+            }
+            val status = if (first.startsWith("HTTP/", true)) first else "—"
+            return Triple(status, headers, raw.toByteArray(Charsets.UTF_8).size.coerceAtLeast(bodyLen))
+        }
+        val (lStatus, lHeaders, lLen) = extractMeta(leftText)
+        val (rStatus, rHeaders, rLen) = extractMeta(rightText)
+        val allKeys = (lHeaders.keys + rHeaders.keys).sorted()
+        val changed = allKeys.filter { lHeaders[it] != rHeaders[it] }
+        return HttpComparisonSummary(
+            leftStatus = lStatus,
+            rightStatus = rStatus,
+            statusChanged = lStatus != rStatus,
+            leftLength = lLen,
+            rightLength = rLen,
+            lengthDelta = rLen - lLen,
+            changedHeaders = changed
+        )
+    }
 }

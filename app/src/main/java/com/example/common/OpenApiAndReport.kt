@@ -131,7 +131,12 @@ data class ReportFindingItem(
     val host: String,
     val url: String,
     val evidence: String,
-    val recommendation: String
+    val recommendation: String,
+    val confidence: String = "MEDIUM",
+    val owaspCategory: String = "",
+    val cweId: String = "",
+    val explanation: String = "",
+    val reproductionSteps: String = ""
 )
 
 data class ReportHistoryItem(
@@ -181,8 +186,13 @@ object ReportGenerator {
             findings.forEachIndexed { i, f ->
                 sb.appendLine("### ${i + 1}. [${f.severity}] ${f.title}")
                 sb.appendLine("- **Category:** ${f.category}")
+                sb.appendLine("- **Confidence:** ${f.confidence}")
+                if (f.owaspCategory.isNotBlank()) sb.appendLine("- **OWASP:** ${f.owaspCategory}")
+                if (f.cweId.isNotBlank()) sb.appendLine("- **CWE:** ${f.cweId}")
                 sb.appendLine("- **URL:** `${f.url}`")
                 sb.appendLine("- **Evidence:** `${f.evidence}`")
+                if (f.explanation.isNotBlank()) sb.appendLine("- **Details:** ${f.explanation}")
+                if (f.reproductionSteps.isNotBlank()) sb.appendLine("- **Context:** ${f.reproductionSteps}")
                 sb.appendLine("- **Recommendation:** ${f.recommendation}")
                 sb.appendLine()
             }
@@ -197,6 +207,109 @@ object ReportGenerator {
             history.forEach { h ->
                 sb.appendLine("| ${h.method} | `${h.url}` | ${h.statusCode} | ${h.durationMs} ms |")
             }
+        }
+        sb.appendLine()
+        sb.appendLine("## Methodology & Limitations")
+        sb.appendLine("Findings in this report are generated strictly by passive analysis of recorded HTTP traffic. No automated active injection or exploit probes were sent. Manual verification on authorized systems is required before finalizing any finding.")
+        return sb.toString()
+    }
+
+    fun generateHtml(
+        projectName: String,
+        scopePatterns: List<String>,
+        findings: List<ReportFindingItem>,
+        history: List<ReportHistoryItem>
+    ): String {
+        fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+        val dateStr = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
+        val high = findings.count { it.severity == "HIGH" }
+        val med = findings.count { it.severity == "MEDIUM" }
+        val low = findings.count { it.severity == "LOW" }
+        val info = findings.count { it.severity == "INFO" }
+        return buildString {
+            appendLine("<!DOCTYPE html><html><head><meta charset='utf-8'><title>BurpDroid Report - ${esc(projectName)}</title>")
+            appendLine("<style>body{font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0;padding:24px;line-height:1.5}")
+            appendLine("h1,h2{color:#ff7a2f}table{border-collapse:collapse;width:100%;margin:12px 0}th,td{border:1px solid #334155;padding:8px;text-align:left;font-size:13px}")
+            appendLine(".card{background:#1e293b;border:1px solid #334155;border-radius:8px;padding:14px;margin:10px 0}.tag{display:inline-block;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700;background:#334155}</style></head><body>")
+            appendLine("<h1>BurpDroid QA &amp; Security Inspection Report</h1>")
+            appendLine("<p><b>Project:</b> ${esc(projectName)} | <b>Generated:</b> $dateStr</p>")
+            appendLine("<p><b>Authorized Scope:</b> ${esc(if (scopePatterns.isEmpty()) "(none)" else scopePatterns.joinToString(", "))}</p>")
+            appendLine("<h2>Severity Summary</h2><table><tr><th>HIGH</th><th>MEDIUM</th><th>LOW</th><th>INFO</th></tr>")
+            appendLine("<tr><td>$high</td><td>$med</td><td>$low</td><td>$info</td></tr></table>")
+            appendLine("<h2>Passive Analysis Findings (${findings.size})</h2>")
+            if (findings.isEmpty()) appendLine("<p><em>No findings selected.</em></p>")
+            findings.forEach { f ->
+                appendLine("<div class='card'><span class='tag'>${esc(f.severity)}</span> <b>${esc(f.title)}</b>")
+                appendLine("<p><small>${esc(f.category)} · ${esc(f.confidence)} ${if (f.cweId.isNotBlank()) "· ${esc(f.cweId)}" else ""} ${if (f.owaspCategory.isNotBlank()) "· ${esc(f.owaspCategory)}" else ""}</small></p>")
+                appendLine("<p><code>${esc(f.url)}</code></p><pre style='white-space:pre-wrap;background:#0b0e14;padding:8px;border-radius:6px'>${esc(f.evidence)}</pre>")
+                appendLine("<p><b>Recommendation:</b> ${esc(f.recommendation)}</p></div>")
+            }
+            appendLine("<h2>Selected HTTP History (${history.size})</h2>")
+            if (history.isNotEmpty()) {
+                appendLine("<table><tr><th>Method</th><th>URL</th><th>Status</th><th>Time</th></tr>")
+                history.forEach { h ->
+                    appendLine("<tr><td>${esc(h.method)}</td><td><code>${esc(h.url)}</code></td><td>${h.statusCode}</td><td>${h.durationMs} ms</td></tr>")
+                }
+                appendLine("</table>")
+            }
+            appendLine("<h2>Limitations</h2><p>Passive analysis only — no active injection probes were executed. Verify findings manually in authorized environments.</p></body></html>")
+        }
+    }
+
+    fun generateJson(
+        projectName: String,
+        scopePatterns: List<String>,
+        findings: List<ReportFindingItem>,
+        history: List<ReportHistoryItem>
+    ): String {
+        val j = Json { prettyPrint = true }
+        val root = kotlinx.serialization.json.buildJsonObject {
+            put("project", kotlinx.serialization.json.JsonPrimitive(projectName))
+            put("generatedAt", kotlinx.serialization.json.JsonPrimitive(System.currentTimeMillis()))
+            put("scope", kotlinx.serialization.json.buildJsonArray {
+                scopePatterns.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) }
+            })
+            put("findings", kotlinx.serialization.json.buildJsonArray {
+                findings.forEach { f ->
+                    add(kotlinx.serialization.json.buildJsonObject {
+                        put("severity", kotlinx.serialization.json.JsonPrimitive(f.severity))
+                        put("category", kotlinx.serialization.json.JsonPrimitive(f.category))
+                        put("confidence", kotlinx.serialization.json.JsonPrimitive(f.confidence))
+                        put("owaspCategory", kotlinx.serialization.json.JsonPrimitive(f.owaspCategory))
+                        put("cweId", kotlinx.serialization.json.JsonPrimitive(f.cweId))
+                        put("title", kotlinx.serialization.json.JsonPrimitive(f.title))
+                        put("host", kotlinx.serialization.json.JsonPrimitive(f.host))
+                        put("url", kotlinx.serialization.json.JsonPrimitive(f.url))
+                        put("evidence", kotlinx.serialization.json.JsonPrimitive(f.evidence))
+                        put("recommendation", kotlinx.serialization.json.JsonPrimitive(f.recommendation))
+                    })
+                }
+            })
+            put("history", kotlinx.serialization.json.buildJsonArray {
+                history.forEach { h ->
+                    add(kotlinx.serialization.json.buildJsonObject {
+                        put("method", kotlinx.serialization.json.JsonPrimitive(h.method))
+                        put("url", kotlinx.serialization.json.JsonPrimitive(h.url))
+                        put("statusCode", kotlinx.serialization.json.JsonPrimitive(h.statusCode))
+                        put("durationMs", kotlinx.serialization.json.JsonPrimitive(h.durationMs))
+                    })
+                }
+            })
+        }
+        return j.encodeToString(JsonObject.serializer(), root)
+    }
+
+    fun generateCsv(findings: List<ReportFindingItem>): String {
+        fun csv(s: String) = "\"${s.replace("\"", "\"\"").replace("\n", " ")}\""
+        val sb = StringBuilder()
+        sb.appendLine("severity,confidence,category,owasp,cwe,title,host,url,evidence,recommendation")
+        findings.forEach { f ->
+            sb.appendLine(
+                listOf(
+                    csv(f.severity), csv(f.confidence), csv(f.category), csv(f.owaspCategory),
+                    csv(f.cweId), csv(f.title), csv(f.host), csv(f.url), csv(f.evidence), csv(f.recommendation)
+                ).joinToString(",")
+            )
         }
         return sb.toString()
     }
