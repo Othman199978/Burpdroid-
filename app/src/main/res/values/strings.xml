@@ -1,0 +1,35 @@
+<resources>
+    <string name="app_name">BurpDroid</string>
+    <string name="proxy_service_channel_name">Proxy Server</string>
+    <string name="proxy_service_channel_desc">Local HTTP/HTTPS traffic debugging proxy status</string>
+    <string name="proxy_service_title">BurpDroid Proxy Running</string>
+    <string name="proxy_service_stop">Stop</string>
+    <string name="nav_dashboard">Dashboard</string>
+    <string name="nav_traffic">Traffic</string>
+    <string name="nav_repeater">Repeater</string>
+    <string name="nav_tools">Tools</string>
+    <string name="nav_scope">Scope</string>
+    <string name="scope_refused_title">Out of Scope — Blocked</string>
+    <string name="action_send">Send</string>
+    <string name="action_forward">Forward</string>
+    <string name="action_drop">Drop</string>
+    <string name="action_start_proxy">Start Proxy</string>
+    <string name="action_stop_proxy">Stop Proxy</string>
+    <string name="cd_back">Navigate back</string>
+    <string name="cd_close">Close</string>
+    <string name="cd_delete">Delete</string>
+    <string name="cd_add">Add</string>
+    <string name="cd_copy">Copy</string>
+    <string name="cd_share">Share</string>
+    <string name="cd_search">Search</string>
+    <string name="cd_settings">Settings</string>
+    <string name="cd_clear">Clear</string>
+    <string name="cd_refresh">Refresh</string>
+    <string name="cd_send">Send request</string>
+    <string name="cd_toggle_visibility">Toggle visibility</string>
+    <string name="cd_filter">Filter</string>
+    <string name="cd_export">Export</string>
+    <string name="cd_import">Import</string>
+    <string name="cd_proxy_icon">BurpDroid proxy emblem</string>
+    <string name="cd_status_indicator">Proxy status indicator</string>
+</resources>

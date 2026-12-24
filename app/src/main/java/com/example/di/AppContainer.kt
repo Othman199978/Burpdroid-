@@ -1,0 +1,42 @@
+package com.example.di
+
+import android.content.Context
+import com.example.data.AppPreferences
+import com.example.data.BurpDroidDatabase
+import com.example.data.BurpDroidRepository
+import com.example.engine.CertificateAuthority
+import com.example.engine.HttpReplayEngine
+import com.example.engine.InterceptManager
+import com.example.engine.IntruderEngine
+import com.example.engine.MatchReplaceEngine
+import com.example.engine.PluginManager
+import com.example.engine.ProxyServer
+import java.io.File
+
+/**
+ * Manual Dependency Injection container (no Hilt).
+ * Strict unidirectional dependency graph: :app <- :engine <- :data <- :common
+ */
+class AppContainer(context: Context) {
+    private val appContext = context.applicationContext
+
+    val preferences = AppPreferences(appContext)
+    val database = BurpDroidDatabase.getInstance(appContext)
+    val repository = BurpDroidRepository(database, preferences)
+
+    val certificateAuthority = CertificateAuthority(File(appContext.filesDir, "certs"))
+    val interceptManager = InterceptManager()
+    val matchReplaceEngine = MatchReplaceEngine()
+    val pluginManager = PluginManager()
+
+    val proxyServer = ProxyServer(
+        certificateAuthority = certificateAuthority,
+        repository = repository,
+        interceptManager = interceptManager,
+        matchReplaceEngine = matchReplaceEngine,
+        pluginManager = pluginManager
+    )
+
+    val replayEngine = HttpReplayEngine(repository)
+    val intruderEngine = IntruderEngine(replayEngine, repository)
+}

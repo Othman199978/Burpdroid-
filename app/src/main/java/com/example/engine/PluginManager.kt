@@ -1,0 +1,124 @@
+package com.example.engine
+
+import com.example.common.BurpDroidPlugin
+import com.example.common.PluginHookResult
+import com.example.common.PluginMessageContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+data class RegisteredPluginState(
+    val plugin: BurpDroidPlugin,
+    val enabled: Boolean,
+    val invocationCount: Int = 0
+)
+
+/**
+ * In-process plugin host. Only registered Kotlin implementations are executed —
+ * no external dynamic code loading (.dex/.jar/.so) is permitted on Android.
+ */
+class PluginManager {
+
+    private val _plugins = MutableStateFlow<List<RegisteredPluginState>>(
+        listOf(
+            RegisteredPluginState(plugin = HeaderAuditLoggerPlugin(), enabled = false),
+            RegisteredPluginState(plugin = RequestTaggingPlugin(), enabled = false)
+        )
+    )
+    val plugins: StateFlow<List<RegisteredPluginState>> = _plugins.asStateFlow()
+
+    private val _logs = MutableStateFlow<List<String>>(emptyList())
+    val logs: StateFlow<List<String>> = _logs.asStateFlow()
+
+    fun register(plugin: BurpDroidPlugin, enabled: Boolean = false) {
+        if (_plugins.value.any { it.plugin.id == plugin.id }) return
+        _plugins.value = _plugins.value + RegisteredPluginState(plugin, enabled)
+    }
+
+    fun setEnabled(pluginId: String, enabled: Boolean) {
+        _plugins.value = _plugins.value.map {
+            if (it.plugin.id == pluginId) it.copy(enabled = enabled) else it
+        }
+    }
+
+    fun runRequestHooks(context: PluginMessageContext): PluginMessageContext {
+        var current = context
+        val newLogs = mutableListOf<String>()
+        _plugins.value = _plugins.value.map { state ->
+            if (!state.enabled) return@map state
+            val res: PluginHookResult? = try {
+                state.plugin.onRequest(current)
+            } catch (e: Exception) {
+                newLogs.add("[${state.plugin.name}] error: ${e.message}")
+                null
+            }
+            if (res != null) {
+                current = current.copy(
+                    headers = res.modifiedHeaders ?: current.headers,
+                    body = res.modifiedBody ?: current.body
+                )
+                res.logMessage?.let { newLogs.add("[${state.plugin.name}] $it") }
+            }
+            state.copy(invocationCount = state.invocationCount + 1)
+        }
+        if (newLogs.isNotEmpty()) _logs.value = (newLogs + _logs.value).take(100)
+        return current
+    }
+
+    fun runResponseHooks(context: PluginMessageContext): PluginMessageContext {
+        var current = context
+        val newLogs = mutableListOf<String>()
+        _plugins.value = _plugins.value.map { state ->
+            if (!state.enabled) return@map state
+            val res: PluginHookResult? = try {
+                state.plugin.onResponse(current)
+            } catch (e: Exception) {
+                newLogs.add("[${state.plugin.name}] error: ${e.message}")
+                null
+            }
+            if (res != null) {
+                current = current.copy(
+                    headers = res.modifiedHeaders ?: current.headers,
+                    body = res.modifiedBody ?: current.body
+                )
+                res.logMessage?.let { newLogs.add("[${state.plugin.name}] $it") }
+            }
+            state.copy(invocationCount = state.invocationCount + 1)
+        }
+        if (newLogs.isNotEmpty()) _logs.value = (newLogs + _logs.value).take(100)
+        return current
+    }
+
+    fun clearLogs() {
+        _logs.value = emptyList()
+    }
+}
+
+private class HeaderAuditLoggerPlugin : BurpDroidPlugin {
+    override val id = "builtin.header_logger"
+    override val name = "Header Audit Logger"
+    override val version = "1.0"
+    override val description = "Logs authorization and content-type headers passing through hooks."
+
+    override fun onRequest(context: PluginMessageContext): PluginHookResult {
+        val hasAuth = context.headers.keys.any { it.equals("authorization", ignoreCase = true) }
+        return PluginHookResult(logMessage = "REQ ${context.method} ${context.url} (auth=$hasAuth)")
+    }
+
+    override fun onResponse(context: PluginMessageContext): PluginHookResult {
+        return PluginHookResult(logMessage = "RESP ${context.statusCode} ${context.url} (${context.body.length}B)")
+    }
+}
+
+private class RequestTaggingPlugin : BurpDroidPlugin {
+    override val id = "builtin.qa_tagger"
+    override val name = "QA Trace Header"
+    override val version = "1.0"
+    override val description = "Adds 'X-BurpDroid-Trace: qa' header to outgoing proxied requests."
+
+    override fun onRequest(context: PluginMessageContext): PluginHookResult {
+        val updated = context.headers.toMutableMap()
+        updated["X-BurpDroid-Trace"] = "qa"
+        return PluginHookResult(modifiedHeaders = updated, logMessage = "Tagged ${context.url}")
+    }
+}

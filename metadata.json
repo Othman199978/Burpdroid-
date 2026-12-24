@@ -1,0 +1,6 @@
+{
+  "name": "BurpDroid",
+  "description": "Local HTTP traffic inspector, dynamic TLS proxy, request replay tool, and passive QA security analyzer for authorized testing.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
