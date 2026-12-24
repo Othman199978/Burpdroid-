@@ -412,6 +412,27 @@ interface AppStrings {
     val diagnosticsExportBtn: String
     val diagnosticsPrivateDnsWarn: String
     val diagnosticsKnownLimits: String
+    // Gap Closure: ALPN, Conformance, JS Plugins, Local Collaborator
+    val forceHttp11Label: String
+    val forceHttp11Note: String
+    val toolConformanceTitle: String
+    val toolConformanceSub: String
+    val conformanceRunBtn: String
+    val conformanceConfirmTitle: String
+    val conformanceConfirmBody: String
+    val conformanceEmpty: String
+    val conformanceRateLimitToggle: String
+    val toolCollaboratorTitle: String
+    val toolCollaboratorSub: String
+    val collaboratorStartBtn: String
+    val collaboratorStopBtn: String
+    val collaboratorGenTokenBtn: String
+    val collaboratorLanToggle: String
+    val collaboratorTunnelNote: String
+    val collaboratorEmpty: String
+    val collaboratorUnknownTitle: String
+    val pluginsImportJsBtn: String
+    val pluginsSandboxNote: String
 
     companion object {
         val EN: AppStrings = object : AppStrings {
@@ -807,6 +828,26 @@ interface AppStrings {
             override val diagnosticsExportBtn = "Export Report"
             override val diagnosticsPrivateDnsWarn = "Android Private DNS (DoT TCP/853) is active and may bypass UDP/53 DNS interception."
             override val diagnosticsKnownLimits = "Limits: Pinned apps need root-level tooling; VPN-aware apps may refuse tunneling; Private DNS bypasses UDP/53; download managers like 1DM may open raw sockets; only one Android VPN can run at a time."
+            override val forceHttp11Label = "Force HTTP/1.1 on client side"
+            override val forceHttp11Note = "When ON, BurpDroid advertises only http/1.1 to proxied clients for full request inspection. Upstream servers may still use HTTP/2 when supported by OkHttp."
+            override val toolConformanceTitle = "Conformance"
+            override val toolConformanceSub = "Non-destructive HTTP checks"
+            override val conformanceRunBtn = "Run Conformance Checks"
+            override val conformanceConfirmTitle = "Confirm Authorized Check"
+            override val conformanceConfirmBody = "Active checks send only benign BURPDROID_CANARY tokens (max 2 req/s, 30s cooldown) to this in-scope URL. Confirm you are authorized to test this target."
+            override val conformanceEmpty = "No conformance observations recorded yet."
+            override val conformanceRateLimitToggle = "Include optional 3-GET rate-limit observation"
+            override val toolCollaboratorTitle = "Collaborator"
+            override val toolCollaboratorSub = "Local OOB HTTP callback listener"
+            override val collaboratorStartBtn = "Start Listener"
+            override val collaboratorStopBtn = "Stop Listener"
+            override val collaboratorGenTokenBtn = "Generate Token"
+            override val collaboratorLanToggle = "Listen on LAN (0.0.0.0)"
+            override val collaboratorTunnelNote = "For external targets, expose this port via your own authorized tunnel (e.g., reverse SSH / lab VPN)."
+            override val collaboratorEmpty = "No callbacks received yet."
+            override val collaboratorUnknownTitle = "Unknown Path Requests"
+            override val pluginsImportJsBtn = "Import JS Plugin"
+            override val pluginsSandboxNote = "JS plugins run in an isolated WebView sandbox (no file/content/network access, 500ms timeout). External .dex/.jar/.so loading is disabled."
         }
 
         val AR: AppStrings = object : AppStrings {
@@ -1202,6 +1243,26 @@ interface AppStrings {
             override val diagnosticsExportBtn = "تصدير التقرير"
             override val diagnosticsPrivateDnsWarn = "نظام DNS الخاص (DoT TCP/853) مُفعّل وقد يتجاوز اعتراض UDP/53."
             override val diagnosticsKnownLimits = "القيود: التطبيقات ذات تثبيت الشهادة تحتاج أدوات root؛ بعض التطبيقات ترفض VPN؛ DNS الخاص يتجاوز UDP/53؛ مديرو التحميل مثل 1DM قد يفتحون مقابس خام؛ لا يعمل سوى VPN واحد في وقت واحد."
+            override val forceHttp11Label = "فرض HTTP/1.1 لجهة العميل"
+            override val forceHttp11Note = "عند التفعيل يُعلن BurpDroid عن http/1.1 فقط للتطبيقات عبر الوكيل لفحص الطلبات بالكامل، بينما قد يستمر الاتصال بالخادم عبر HTTP/2."
+            override val toolConformanceTitle = "التوافق"
+            override val toolConformanceSub = "فحوص HTTP غير تدميرية"
+            override val conformanceRunBtn = "تشغيل فحوص التوافق"
+            override val conformanceConfirmTitle = "تأكيد الفحص المصرّح"
+            override val conformanceConfirmBody = "ترسل الفحوص النشطة رموز BURPDROID_CANARY غير ضارة فقط (بحد أقصى طلبين/ثانية وتهدئة 30 ثانية) إلى هذا الرابط ضمن النطاق. أكد أن لديك تصريحاً لاختبار هذا الهدف."
+            override val conformanceEmpty = "لا توجد ملاحظات توافق مسجّلة بعد."
+            override val conformanceRateLimitToggle = "تضمين ملاحظة معدل الطلبات (3 طلبات GET)"
+            override val toolCollaboratorTitle = "المُتعاون المحلي"
+            override val toolCollaboratorSub = "مستمع HTTP محلي للاستدعاءات"
+            override val collaboratorStartBtn = "تشغيل المستمع"
+            override val collaboratorStopBtn = "إيقاف المستمع"
+            override val collaboratorGenTokenBtn = "توليد رمز"
+            override val collaboratorLanToggle = "الاستماع على الشبكة المحلية (0.0.0.0)"
+            override val collaboratorTunnelNote = "للأهداف الخارجية، مرّر هذا المنفذ عبر نفقك المصرّح به (مثل SSH عكسي أو VPN مخبري)."
+            override val collaboratorEmpty = "لم تُستقبل أي استدعاءات بعد."
+            override val collaboratorUnknownTitle = "طلبات لمسارات غير معروفة"
+            override val pluginsImportJsBtn = "استيراد إضافة JS"
+            override val pluginsSandboxNote = "تعمل إضافات JS داخل بيئة WebView معزولة (دون ملفات أو شبكة وبمهلة 500ms). يُحظر تحميل .dex/.jar/.so."
         }
 
         fun forCode(code: String): AppStrings = if (code.lowercase().startsWith("ar")) AR else EN

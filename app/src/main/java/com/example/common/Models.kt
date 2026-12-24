@@ -118,7 +118,8 @@ data class ProxyConfig(
     val upstreamHost: String = "",
     val upstreamPort: Int = 8888,
     val upstreamUser: String = "",
-    val upstreamPass: String = ""
+    val upstreamPass: String = "",
+    val forceHttp11ClientSide: Boolean = true
 )
 
 data class ParsedHeader(
@@ -158,6 +159,7 @@ data class RepeaterTab(
     val responseBodyText: String = "",
     val responseTimeMs: Long = 0,
     val responseSizeBytes: Int = 0,
+    val responseProtocol: String = "",
     val errorMessage: String? = null,
     val scopeBlocked: Boolean = false,
     val isSending: Boolean = false,
@@ -172,6 +174,7 @@ data class IntruderResultRow(
     val lengthBytes: Int,
     val timeMs: Long,
     val url: String,
+    val protocol: String = "",
     val responsePreview: String = "",
     val error: String? = null
 ) {

@@ -69,6 +69,7 @@ import com.example.ui.MainNavDestination
 import com.example.ui.MainViewModel
 import com.example.ui.components.CodePanel
 import com.example.ui.components.MethodBadge
+import com.example.ui.components.PillTag
 import com.example.ui.components.ScopeBadge
 import com.example.ui.components.ShareHelper
 import com.example.ui.components.StatusBadge
@@ -82,6 +83,18 @@ import com.example.ui.theme.CoralRed
 import com.example.ui.theme.CyberCyan
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.MonoFontFamily
+
+internal fun formatProtocolBadge(raw: String): String {
+    val norm = raw.trim().lowercase()
+    return when {
+        norm.contains("h2") || norm == "http_2" || norm == "http/2" -> "HTTP/2"
+        norm.contains("quic") || norm == "h3" || norm == "http_3" -> "QUIC"
+        norm.contains("1_1") || norm.contains("1.1") -> "HTTP/1.1"
+        norm.contains("1_0") || norm.contains("1.0") -> "HTTP/1.0"
+        norm.isNotBlank() -> raw.uppercase()
+        else -> ""
+    }
+}
 
 @Composable
 fun RepeaterScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
@@ -395,6 +408,11 @@ fun RepeaterScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                             .horizontalScroll(rememberScrollState())
                     ) {
                         StatusBadge(tab.responseStatus)
+                        if (tab.responseProtocol.isNotBlank()) {
+                            val protoLabel = formatProtocolBadge(tab.responseProtocol)
+                            val protoColor = if (protoLabel == "HTTP/2" || protoLabel == "QUIC") CyberCyan else BurpOrange
+                            PillTag(protoLabel, protoColor)
+                        }
                         Text(
                             text = "${tab.responseTimeMs} ms · ${tab.responseSizeBytes} B",
                             fontFamily = MonoFontFamily,
@@ -412,6 +430,18 @@ fun RepeaterScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                                 selected = respViewMode == mode,
                                 onClick = { respViewMode = mode },
                                 label = { Text(mode.label, maxLines = 1) }
+                            )
+                        }
+                    }
+                    if (tab.responseProtocol.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Text(
+                                text = "Protocol: ${formatProtocolBadge(tab.responseProtocol)}",
+                                fontFamily = MonoFontFamily,
+                                fontSize = 11.sp,
+                                color = CyberCyan,
+                                modifier = Modifier.testTag("repeater_protocol_label")
                             )
                         }
                     }

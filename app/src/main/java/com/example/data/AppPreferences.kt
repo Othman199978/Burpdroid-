@@ -104,7 +104,8 @@ class AppPreferences(context: Context) {
             upstreamHost = prefs.getString(KEY_UPSTREAM_HOST, "") ?: "",
             upstreamPort = prefs.getInt(KEY_UPSTREAM_PORT, 8888),
             upstreamUser = prefs.getString(KEY_UPSTREAM_USER, "") ?: "",
-            upstreamPass = prefs.getString(KEY_UPSTREAM_PASS, "") ?: ""
+            upstreamPass = prefs.getString(KEY_UPSTREAM_PASS, "") ?: "",
+            forceHttp11ClientSide = prefs.getBoolean(KEY_FORCE_HTTP11_CLIENT, true)
         )
     }
 
@@ -125,6 +126,7 @@ class AppPreferences(context: Context) {
             .putInt(KEY_UPSTREAM_PORT, config.upstreamPort.coerceIn(1, 65535))
             .putString(KEY_UPSTREAM_USER, config.upstreamUser)
             .putString(KEY_UPSTREAM_PASS, config.upstreamPass)
+            .putBoolean(KEY_FORCE_HTTP11_CLIENT, config.forceHttp11ClientSide)
             .apply()
         _proxyConfig.value = config
     }
@@ -278,5 +280,6 @@ class AppPreferences(context: Context) {
         private const val KEY_VPN_CAPTURE_ALL = "vpn_capture_all"
         private const val KEY_VPN_DNS_RESOLVER = "vpn_dns_resolver"
         private const val KEY_VPN_STRICT_QUIC_ROUTE = "vpn_strict_quic_route"
+        private const val KEY_FORCE_HTTP11_CLIENT = "proxy_force_http11_client"
     }
 }

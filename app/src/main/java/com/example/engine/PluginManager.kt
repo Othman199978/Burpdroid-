@@ -35,6 +35,65 @@ class PluginManager {
         _plugins.value = _plugins.value + RegisteredPluginState(plugin, enabled)
     }
 
+    fun registerJsPluginFromManifest(
+        manifestJson: String,
+        scriptSource: String,
+        executor: JsScriptExecutor,
+        enabled: Boolean = false,
+        timeoutMs: Long = JsPluginSandbox.HOOK_TIMEOUT_MS
+    ): ManifestParseResult {
+        val parsed = JsPluginManifestParser.parse(manifestJson)
+        if (parsed.error != null || parsed.manifest == null) {
+            appendLog("[PluginLoader] Rejected invalid manifest: ${parsed.error}")
+            return parsed
+        }
+        parsed.warnings.forEach { w ->
+            appendLog("[${parsed.manifest.name}] WARN: $w")
+        }
+        val jsPlugin = JsSandboxedPlugin(
+            manifest = parsed.manifest,
+            scriptSource = scriptSource,
+            executor = executor,
+            loadWarnings = parsed.warnings,
+            timeoutMs = timeoutMs
+        )
+        register(jsPlugin, enabled = enabled)
+        appendLog("[${parsed.manifest.name}] Loaded JS plugin (hooks=${parsed.supportedHooks.joinToString(",")}, enabled=$enabled)")
+        return parsed
+    }
+
+    fun loadBundledJsPlugins(context: android.content.Context) {
+        val executor = WebViewJsScriptExecutor(context)
+        val am = context.assets
+        val dirs = try {
+            am.list(JsPluginSandbox.ASSETS_PLUGINS_DIR)
+                ?.map { it.substringBefore('/').trim() }
+                ?.filter { it.isNotEmpty() }
+                ?.distinct()
+                .orEmpty()
+        } catch (_: Exception) {
+            emptyList()
+        }
+        dirs.forEach { dir ->
+            try {
+                val manifestRaw = am.open("${JsPluginSandbox.ASSETS_PLUGINS_DIR}/$dir/manifest.json")
+                    .bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val parsed = JsPluginManifestParser.parse(manifestRaw)
+                val entry = parsed.manifest?.entryFile ?: "plugin.js"
+                val script = if (parsed.manifest != null) {
+                    JsPluginSandbox.readBundledScript(context, dir, entry)
+                } else ""
+                registerJsPluginFromManifest(manifestRaw, script, executor, enabled = false)
+            } catch (e: Exception) {
+                appendLog("[PluginLoader] Failed to load asset plugin '$dir': ${e.message}")
+            }
+        }
+    }
+
+    private fun appendLog(entry: String) {
+        _logs.value = (listOf(entry) + _logs.value).take(100)
+    }
+
     fun setEnabled(pluginId: String, enabled: Boolean) {
         _plugins.value = _plugins.value.map {
             if (it.plugin.id == pluginId) it.copy(enabled = enabled) else it

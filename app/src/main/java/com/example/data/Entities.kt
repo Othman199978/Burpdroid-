@@ -139,3 +139,20 @@ data class AuditLogEntity(
     val url: String = "",
     val timestamp: Long = System.currentTimeMillis()
 )
+
+@Entity(tableName = "observations")
+data class ObservationEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val projectId: Long = 1L,
+    val url: String,
+    val method: String,
+    val checkName: String,
+    val severity: String, // INFO, LOW, MEDIUM
+    val confidence: String, // HIGH, MEDIUM, LOW
+    val evidenceRequest: String,
+    val evidenceResponse: String,
+    val timestamp: Long = System.currentTimeMillis(),
+    val userConfirmed: Boolean = false,
+    val owaspCategory: String = "",
+    val cweId: String = ""
+)

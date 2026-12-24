@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.Cookie
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.FindReplace
+import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.ImportExport
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Language
@@ -108,6 +109,8 @@ fun ToolsRouterScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             ToolScreen.SESSION_INSPECTOR -> SessionInspectorToolScreen(vm, back)
             ToolScreen.WORKFLOWS -> WorkflowsToolScreen(vm, back)
             ToolScreen.NETWORK_DIAGNOSTICS -> NetworkDiagnosticsScreen(vm, back)
+            ToolScreen.CONFORMANCE -> ConformanceScreen(vm, back)
+            ToolScreen.COLLABORATOR -> CollaboratorScreen(vm, back)
         }
     }
 }
@@ -149,6 +152,8 @@ private fun ToolsHubGrid(vm: MainViewModel) {
     )
     val analysisTools = listOf(
         ToolEntry(ToolScreen.FINDINGS, s.toolFindingsTitle, s.toolFindingsSub, Icons.Outlined.Security, CoralRed),
+        ToolEntry(ToolScreen.CONFORMANCE, s.toolConformanceTitle, s.toolConformanceSub, Icons.Outlined.VerifiedUser, EmeraldOk),
+        ToolEntry(ToolScreen.COLLABORATOR, s.toolCollaboratorTitle, s.toolCollaboratorSub, Icons.Outlined.Hub, BurpOrange),
         ToolEntry(ToolScreen.DECODER, s.toolDecoderTitle, s.toolDecoderSub, Icons.Outlined.Code, CyberCyan),
         ToolEntry(ToolScreen.JWT_INSPECTOR, s.toolJwtTitle, s.toolJwtSub, Icons.Outlined.Token, BurpOrange),
         ToolEntry(ToolScreen.COMPARER, s.toolComparerTitle, s.toolComparerSub, Icons.AutoMirrored.Outlined.CompareArrows, EmeraldOk),

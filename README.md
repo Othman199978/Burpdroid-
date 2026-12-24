@@ -1,6 +1,6 @@
 # BurpDroid — Local HTTP Traffic Inspector & QA Replay Tool
 
-**BurpDroid** is a mobile-native local HTTP/HTTPS debugging proxy, traffic inspector, request replay workbench, and defensive passive security analysis platform built with Kotlin, Jetpack Compose, Material 3 (Dark & Light themes), Room (v4), OkHttp 4.12 + Brotli, and BouncyCastle.
+**BurpDroid** is a mobile-native local HTTP/HTTPS debugging proxy, traffic inspector, request replay workbench, and defensive passive security analysis platform built with Kotlin, Jetpack Compose, Material 3 (Dark & Light themes), Room (v5), OkHttp 4.12 + Brotli, and BouncyCastle.
 
 > **Authorized Testing Only:** BurpDroid is designed strictly for QA engineers and security professionals testing their own applications and labs (e.g., OWASP WebGoat, DVWA, local staging servers). Every active tool enforces a **default-deny Target Scope** check before sending any network request. Active exploit/injection probe templates and exploit wordlists are intentionally omitted.
 
@@ -23,6 +23,13 @@
 - **Platform Features (Room v4 `MIGRATION_3_4`)**: Project Manager (rename, delete confirm, notes in JSON archive), Global Search, Notes & Evidence (Markdown + zero-permission Android Photo Picker URI), Local Workflow Automation sequences, Reporting (**PDF via `PdfDocument`, HTML, JSON, CSV, Markdown**), Match & Replace (`URL` target + hit counts), Extensions Manager metadata/API docs (preserving `extension/burpdroid.crx`), and Dark + Light App Theme.
 - **Complete Arabic (RTL) & English (LTR) Localization**: Instant live switching, persistent preference, proper RTL layouts with LTR technical blocks.
 - **Multi-Language Syntax Highlighting**: `AUTO`, `HTTP`, `HTML`, `XML`, `JSON`, `JAVASCRIPT`, `CSS`, `URL_ENCODED`, and `PLAIN` in Dark & Light palettes.
+- **Gap Closure Capabilities (Room v5 `MIGRATION_4_5`)**:
+  - **IPv4 + IPv6 Dual Bind & Diagnostics**: `ProxyServer` binds `127.0.0.1` and `::1` on the same port with graceful IPv4-only fallback, displayed via `boundAddresses()` in Network Diagnostics.
+  - **ip6tables Mirror & Transparent Mode NAT**: Dual-family `BURPDROID_NAT` / `BURPDROID_FILTER` scripts, Magisk boot cleanup, bounds-checked TLS ClientHello `SniExtractor`, and API 24+ `SequenceInputStream` transparent TLS peek.
+  - **HTTP/2 Protocol Indicator & ALPN Downgrade Strategy**: Repeater/Intruder display negotiated protocol badges (`HTTP/2`, `HTTP/1.1`, `QUIC`) and `Protocol:` info lines. Proxy client-side ALPN defaults to `http/1.1` (toggleable in Settings) while OkHttp supports HTTP/2 upstream; full HTTP/2 server-side MITM (HPACK/multiplexing) is deferred.
+  - **Defensive HTTP Conformance Engine (`observations` table, Room v5)**: 8 non-destructive checks (passive headers/cookies, reflected canary, path-normalization canary, redirect validation, CORS origin reflection, `OPTIONS` allow-list, optional 3-GET rate-limit observation) behind mandatory Scope gate, confirmation dialog, 2 req/s rate limit, and 30 s per-URL cooldown.
+  - **WebView JS Plugin Sandbox**: Isolated WebView (file/content/network disabled, 500 ms timeout, `@JavascriptInterface` `brp` bridge, disabled by default) with bundled `assets/plugins/header_logger/` manifest and in-app JS plugin import.
+  - **Local Collaborator (OOB Listener)**: Local HTTP callback listener on `127.0.0.1:<port>` (optional LAN `0.0.0.0`), `/c/<token>/` capture, unknown-path separation, and JSON export. For external targets, expose the port via your own authorized tunnel (reverse SSH / lab VPN).
 
 ## نبذة مختصرة (AR)
 **BurpDroid** هو وكيل تصحيح أخطاء HTTP/HTTPS محلي ومنصة تحليل أمان سلبية لتطبيقات أندرويد، مصمم لمهندسي الجودة (QA) واختبار الأمان المصرّح به على الأنظمة والمختبرات المملوكة.
@@ -43,4 +50,4 @@
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Package layering, DI, Room schema, and version notes.
 - [`docs/CI_BUILD.md`](docs/CI_BUILD.md) — GitHub Actions CI & signed Release workflows.
 - [`docs/FEATURE_STATUS.md`](docs/FEATURE_STATUS.md) — Honest DONE / PARTIAL / EXCLUDED matrix & unit-tested vs device-unverified status.
-- [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) — Verified build & unit/Robolectric test results (44/44 passed).
+- [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md) — Verified build & unit/Robolectric test results (70/70 passed).

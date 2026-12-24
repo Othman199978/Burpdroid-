@@ -396,20 +396,20 @@ class MagiskRootManager(
             append(cleanScript)
             append(" && ")
             append(buildChainInitScript(ownUid))
+            append(" && ")
+            append(buildIp6ChainInitScript(ownUid))
             chosen.forEach { app ->
                 append(" && ")
-                append("iptables -t nat -A $NAT_CHAIN -p tcp -m owner --uid-owner ${app.uid} ! -d 127.0.0.1 --dport 80 -j REDIRECT --to-ports $proxyPort")
+                append(buildEnableRedirectScript(app.uid, proxyPort, ownUid))
                 append(" && ")
-                append("iptables -t nat -A $NAT_CHAIN -p tcp -m owner --uid-owner ${app.uid} ! -d 127.0.0.1 --dport 443 -j REDIRECT --to-ports $proxyPort")
+                append(buildEnableIp6RedirectScript(app.uid, proxyPort, ownUid))
             }
-            // Isolated filter chain to reject UDP/443 (QUIC / HTTP3) for selected UIDs so browsers fall back to TCP
-            append(" && ")
-            append("(iptables -t filter -N $FILTER_CHAIN 2>/dev/null || true)")
-            append(" && ")
-            append("(iptables -t filter -C OUTPUT -j $FILTER_CHAIN 2>/dev/null || iptables -t filter -I OUTPUT 1 -j $FILTER_CHAIN)")
+            // Isolated filter chains to reject UDP/443 (QUIC / HTTP3) for selected UIDs in BOTH IPv4 & IPv6
             chosen.forEach { app ->
                 append(" && ")
-                append("iptables -t filter -A $FILTER_CHAIN -p udp -m owner --uid-owner ${app.uid} --dport 443 -j REJECT --reject-with icmp-port-unreachable")
+                append(buildQuicDropScript(app.uid))
+                append(" && ")
+                append(buildIp6QuicDropScript(app.uid))
             }
         }
         val res = runSuCommand(applyScript, suBinary = activeSuBinary(), timeoutSec = 20)
@@ -767,9 +767,27 @@ class MagiskRootManager(
             append("(iptables -t nat -N $NAT_CHAIN 2>/dev/null || true)")
             append(" && ")
             append("(iptables -t nat -C OUTPUT -j $NAT_CHAIN 2>/dev/null || iptables -t nat -I OUTPUT 1 -j $NAT_CHAIN)")
+            append(" && ")
+            append("(iptables -t filter -N $FILTER_CHAIN 2>/dev/null || true)")
+            append(" && ")
+            append("(iptables -t filter -C OUTPUT -j $FILTER_CHAIN 2>/dev/null || iptables -t filter -I OUTPUT 1 -j $FILTER_CHAIN)")
             if (ownUid > 0 && isValidUid(ownUid)) {
                 append(" && ")
                 append("(iptables -t nat -C $NAT_CHAIN -m owner --uid-owner $ownUid -j RETURN 2>/dev/null || iptables -t nat -I $NAT_CHAIN 1 -m owner --uid-owner $ownUid -j RETURN)")
+            }
+        }
+
+        fun buildIp6ChainInitScript(ownUid: Int): String = buildString {
+            append("(ip6tables -t nat -N $NAT_CHAIN 2>/dev/null || true)")
+            append(" && ")
+            append("(ip6tables -t nat -C OUTPUT -j $NAT_CHAIN 2>/dev/null || ip6tables -t nat -I OUTPUT 1 -j $NAT_CHAIN 2>/dev/null || true)")
+            append(" && ")
+            append("(ip6tables -t filter -N $FILTER_CHAIN 2>/dev/null || true)")
+            append(" && ")
+            append("(ip6tables -t filter -C OUTPUT -j $FILTER_CHAIN 2>/dev/null || ip6tables -t filter -I OUTPUT 1 -j $FILTER_CHAIN 2>/dev/null || true)")
+            if (ownUid > 0 && isValidUid(ownUid)) {
+                append(" && ")
+                append("(ip6tables -t nat -C $NAT_CHAIN -m owner --uid-owner $ownUid -j RETURN 2>/dev/null || ip6tables -t nat -I $NAT_CHAIN 1 -m owner --uid-owner $ownUid -j RETURN 2>/dev/null || true)")
             }
         }
 
@@ -785,21 +803,113 @@ class MagiskRootManager(
             }
         }
 
+        fun buildEnableIp6RedirectScript(uid: Int, proxyPort: Int, ownUid: Int = -1): String {
+            require(isValidUid(uid)) { "Invalid UID" }
+            require(isValidPort(proxyPort)) { "Invalid port" }
+            return buildString {
+                append(buildIp6ChainInitScript(ownUid))
+                append(" && ")
+                append("(ip6tables -t nat -C $NAT_CHAIN -p tcp -m owner --uid-owner $uid ! -d ::1 --dport 80 -j REDIRECT --to-ports $proxyPort 2>/dev/null || ip6tables -t nat -A $NAT_CHAIN -p tcp -m owner --uid-owner $uid ! -d ::1 --dport 80 -j REDIRECT --to-ports $proxyPort 2>/dev/null || true)")
+                append(" && ")
+                append("(ip6tables -t nat -C $NAT_CHAIN -p tcp -m owner --uid-owner $uid ! -d ::1 --dport 443 -j REDIRECT --to-ports $proxyPort 2>/dev/null || ip6tables -t nat -A $NAT_CHAIN -p tcp -m owner --uid-owner $uid ! -d ::1 --dport 443 -j REDIRECT --to-ports $proxyPort 2>/dev/null || true)")
+            }
+        }
+
         fun buildDisableRedirectScript(uid: Int, proxyPort: Int): String {
             require(isValidUid(uid)) { "Invalid UID" }
             require(isValidPort(proxyPort)) { "Invalid port" }
             return buildString {
                 append("iptables -t nat -D $NAT_CHAIN -p tcp -m owner --uid-owner $uid ! -d 127.0.0.1 --dport 80 -j REDIRECT --to-ports $proxyPort 2>/dev/null || true; ")
                 append("iptables -t nat -D $NAT_CHAIN -p tcp -m owner --uid-owner $uid ! -d 127.0.0.1 --dport 443 -j REDIRECT --to-ports $proxyPort 2>/dev/null || true; ")
+                append("ip6tables -t nat -D $NAT_CHAIN -p tcp -m owner --uid-owner $uid ! -d ::1 --dport 80 -j REDIRECT --to-ports $proxyPort 2>/dev/null || true; ")
+                append("ip6tables -t nat -D $NAT_CHAIN -p tcp -m owner --uid-owner $uid ! -d ::1 --dport 443 -j REDIRECT --to-ports $proxyPort 2>/dev/null || true; ")
                 // Also remove any legacy rules from earlier BurpDroid builds
                 append("iptables -t nat -D OUTPUT -p tcp -m owner --uid-owner $uid ! -d 127.0.0.1 --dport 80 -j REDIRECT --to-ports $proxyPort 2>/dev/null || true; ")
                 append("iptables -t nat -D OUTPUT -p tcp -m owner --uid-owner $uid ! -d 127.0.0.1 --dport 443 -j REDIRECT --to-ports $proxyPort 2>/dev/null || true")
             }
         }
 
+        fun buildQuicDropScript(uid: Int? = null): String {
+            val owner = if (uid != null && isValidUid(uid)) "-m owner --uid-owner $uid " else ""
+            return "# udp dport 443 (IPv4 QUIC drop)\n" +
+                "(iptables -t filter -N $FILTER_CHAIN 2>/dev/null || true) && " +
+                "(iptables -t filter -C OUTPUT -j $FILTER_CHAIN 2>/dev/null || iptables -t filter -I OUTPUT 1 -j $FILTER_CHAIN) && " +
+                "(iptables -t filter -C $FILTER_CHAIN -p udp $owner--dport 443 -j REJECT --reject-with icmp-port-unreachable 2>/dev/null || " +
+                "iptables -t filter -A $FILTER_CHAIN -p udp $owner--dport 443 -j REJECT --reject-with icmp-port-unreachable)"
+        }
+
+        fun buildIp6QuicDropScript(uid: Int? = null): String {
+            val owner = if (uid != null && isValidUid(uid)) "-m owner --uid-owner $uid " else ""
+            return "# udp dport 443 (IPv6 QUIC drop)\n" +
+                "(ip6tables -t filter -N $FILTER_CHAIN 2>/dev/null || true) && " +
+                "(ip6tables -t filter -C OUTPUT -j $FILTER_CHAIN 2>/dev/null || ip6tables -t filter -I OUTPUT 1 -j $FILTER_CHAIN 2>/dev/null || true) && " +
+                "(ip6tables -t filter -C $FILTER_CHAIN -p udp $owner--dport 443 -j REJECT --reject-with icmp6-port-unreachable 2>/dev/null || " +
+                "ip6tables -t filter -A $FILTER_CHAIN -p udp $owner--dport 443 -j REJECT --reject-with icmp6-port-unreachable 2>/dev/null || true)"
+        }
+
+        fun buildDnsRedirectScript(dnsPort: Int): String {
+            require(isValidPort(dnsPort)) { "Invalid DNS port" }
+            return "(iptables -t nat -C $NAT_CHAIN -p udp --dport 53 -j REDIRECT --to-ports $dnsPort 2>/dev/null || " +
+                "iptables -t nat -A $NAT_CHAIN -p udp --dport 53 -j REDIRECT --to-ports $dnsPort)"
+        }
+
+        fun buildIp6DnsRedirectScript(dnsPort: Int): String {
+            require(isValidPort(dnsPort)) { "Invalid DNS port" }
+            return "(ip6tables -t nat -C $NAT_CHAIN -p udp --dport 53 -j REDIRECT --to-ports $dnsPort 2>/dev/null || " +
+                "ip6tables -t nat -A $NAT_CHAIN -p udp --dport 53 -j REDIRECT --to-ports $dnsPort 2>/dev/null || true)"
+        }
+
         /**
-         * Safely removes ONLY BurpDroid's isolated NAT chain jump, flushes & deletes
-         * `BURPDROID_NAT`, and removes tracked legacy rules — NEVER runs `iptables -F OUTPUT`.
+         * Builds idempotent transparent-mode NAT redirection rules for BOTH IPv4 and IPv6
+         * (Task 3): excludes self UID, loopback, and VPN tunnel subnet; redirects TCP 80/443
+         * to [proxyPort], drops UDP/443 (QUIC), and redirects UDP/53 to [dnsPort].
+         */
+        fun buildTransparentNatScript(proxyPort: Int, dnsPort: Int = 5353, selfUid: Int = -1): String {
+            require(isValidPort(proxyPort)) { "Invalid proxy port" }
+            require(isValidPort(dnsPort)) { "Invalid DNS port" }
+            val lines = mutableListOf<String>()
+            // IPv4 chain init + idempotent OUTPUT hook
+            lines.add("iptables -t nat -N $NAT_CHAIN 2>/dev/null || true")
+            lines.add("iptables -t filter -N $FILTER_CHAIN 2>/dev/null || true")
+            if (selfUid > 0 && isValidUid(selfUid)) {
+                lines.add("iptables -t nat -C $NAT_CHAIN -p tcp -m owner --uid-owner $selfUid -j RETURN 2>/dev/null || iptables -t nat -A $NAT_CHAIN -p tcp -m owner --uid-owner $selfUid -j RETURN")
+            }
+            lines.add("iptables -t nat -C $NAT_CHAIN -p tcp -d 127.0.0.1 -j RETURN 2>/dev/null || iptables -t nat -A $NAT_CHAIN -p tcp -d 127.0.0.1 -j RETURN")
+            lines.add("iptables -t nat -C $NAT_CHAIN -p tcp -d 10.77.0.0/24 -j RETURN 2>/dev/null || iptables -t nat -A $NAT_CHAIN -p tcp -d 10.77.0.0/24 -j RETURN")
+            lines.add("iptables -t nat -C $NAT_CHAIN -p tcp --dport 80 -j REDIRECT --to-ports $proxyPort 2>/dev/null || iptables -t nat -A $NAT_CHAIN -p tcp --dport 80 -j REDIRECT --to-ports $proxyPort")
+            lines.add("iptables -t nat -C $NAT_CHAIN -p tcp --dport 443 -j REDIRECT --to-ports $proxyPort 2>/dev/null || iptables -t nat -A $NAT_CHAIN -p tcp --dport 443 -j REDIRECT --to-ports $proxyPort")
+            lines.add("# udp dport 443 (IPv4 QUIC drop)")
+            lines.add("iptables -t nat -C $NAT_CHAIN -p udp --dport 443 -j DROP 2>/dev/null || iptables -t nat -A $NAT_CHAIN -p udp --dport 443 -j DROP")
+            lines.add("iptables -t nat -C $NAT_CHAIN -p udp --dport 53 -j REDIRECT --to-ports $dnsPort 2>/dev/null || iptables -t nat -A $NAT_CHAIN -p udp --dport 53 -j REDIRECT --to-ports $dnsPort")
+            lines.add("iptables -t nat -C OUTPUT -j $NAT_CHAIN 2>/dev/null || iptables -t nat -A OUTPUT -j $NAT_CHAIN")
+
+            // IPv6 mirror
+            lines.add("ip6tables -t nat -N $NAT_CHAIN 2>/dev/null || true")
+            lines.add("ip6tables -t filter -N $FILTER_CHAIN 2>/dev/null || true")
+            if (selfUid > 0 && isValidUid(selfUid)) {
+                lines.add("ip6tables -t nat -C $NAT_CHAIN -p tcp -m owner --uid-owner $selfUid -j RETURN 2>/dev/null || ip6tables -t nat -A $NAT_CHAIN -p tcp -m owner --uid-owner $selfUid -j RETURN 2>/dev/null || true")
+            }
+            lines.add("ip6tables -t nat -C $NAT_CHAIN -p tcp -d ::1 -j RETURN 2>/dev/null || ip6tables -t nat -A $NAT_CHAIN -p tcp -d ::1 -j RETURN 2>/dev/null || true")
+            lines.add("ip6tables -t nat -C $NAT_CHAIN -p tcp --dport 80 -j REDIRECT --to-ports $proxyPort 2>/dev/null || ip6tables -t nat -A $NAT_CHAIN -p tcp --dport 80 -j REDIRECT --to-ports $proxyPort 2>/dev/null || true")
+            lines.add("ip6tables -t nat -C $NAT_CHAIN -p tcp --dport 443 -j REDIRECT --to-ports $proxyPort 2>/dev/null || ip6tables -t nat -A $NAT_CHAIN -p tcp --dport 443 -j REDIRECT --to-ports $proxyPort 2>/dev/null || true")
+            lines.add("# udp dport 443 (IPv6 QUIC drop)")
+            lines.add("ip6tables -t nat -C $NAT_CHAIN -p udp --dport 443 -j DROP 2>/dev/null || ip6tables -t nat -A $NAT_CHAIN -p udp --dport 443 -j DROP 2>/dev/null || true")
+            lines.add("ip6tables -t nat -C $NAT_CHAIN -p udp --dport 53 -j REDIRECT --to-ports $dnsPort 2>/dev/null || ip6tables -t nat -A $NAT_CHAIN -p udp --dport 53 -j REDIRECT --to-ports $dnsPort 2>/dev/null || true")
+            lines.add("ip6tables -t nat -C OUTPUT -j $NAT_CHAIN 2>/dev/null || ip6tables -t nat -A OUTPUT -j $NAT_CHAIN 2>/dev/null || true")
+            return lines.joinToString("\n")
+        }
+
+        fun buildTransparentCleanupScript(): String = buildCleanupChainScript(emptyList())
+
+        fun buildMagiskTransparentBootScript(proxyPort: Int, dnsPort: Int = 5353, selfUid: Int = -1): String = buildString {
+            appendLine("#!/system/bin/sh")
+            appendLine("# Idempotent BurpDroid transparent NAT setup (IPv4 + IPv6)")
+            appendLine(buildTransparentNatScript(proxyPort, dnsPort, selfUid))
+        }
+
+        /**
+         * Safely removes ONLY BurpDroid's isolated chains (`BURPDROID_NAT` & `BURPDROID_FILTER`)
+         * for BOTH `iptables` and `ip6tables` — NEVER flushes global `OUTPUT` or other chains.
          */
         fun buildCleanupChainScript(legacyRules: List<RedirectedAppRule>): String = buildString {
             legacyRules.forEach { rule ->
@@ -814,6 +924,12 @@ class MagiskRootManager(
             append("while iptables -t filter -D OUTPUT -j $FILTER_CHAIN 2>/dev/null; do :; done; ")
             append("iptables -t filter -F $FILTER_CHAIN 2>/dev/null || true; ")
             append("iptables -t filter -X $FILTER_CHAIN 2>/dev/null || true; ")
+            append("while ip6tables -t nat -D OUTPUT -j $NAT_CHAIN 2>/dev/null; do :; done; ")
+            append("ip6tables -t nat -F $NAT_CHAIN 2>/dev/null || true; ")
+            append("ip6tables -t nat -X $NAT_CHAIN 2>/dev/null || true; ")
+            append("while ip6tables -t filter -D OUTPUT -j $FILTER_CHAIN 2>/dev/null; do :; done; ")
+            append("ip6tables -t filter -F $FILTER_CHAIN 2>/dev/null || true; ")
+            append("ip6tables -t filter -X $FILTER_CHAIN 2>/dev/null || true; ")
             append("true")
         }
 
@@ -880,16 +996,22 @@ if [ -d /apex/com.android.conscrypt/cacerts ] && [ -f "${'$'}CERT_FILE" ]; then
 fi
 """.trimIndent() + "\n"
 
-            // Safe boot-time cleanup guard: clears dead BURPDROID_NAT chain on reboot
+            // Safe boot-time cleanup guard: clears dead BURPDROID_NAT & BURPDROID_FILTER chains in BOTH IPv4 & IPv6 on reboot
             val serviceSh = """
 #!/system/bin/sh
-# Clear any leftover BurpDroid NAT redirection after reboot so internet is never blocked.
+# Clear any leftover BurpDroid NAT/filter redirection after reboot so internet is never blocked.
 while iptables -t nat -D OUTPUT -j $NAT_CHAIN 2>/dev/null; do :; done
 iptables -t nat -F $NAT_CHAIN 2>/dev/null || true
 iptables -t nat -X $NAT_CHAIN 2>/dev/null || true
 while iptables -t filter -D OUTPUT -j $FILTER_CHAIN 2>/dev/null; do :; done
 iptables -t filter -F $FILTER_CHAIN 2>/dev/null || true
 iptables -t filter -X $FILTER_CHAIN 2>/dev/null || true
+while ip6tables -t nat -D OUTPUT -j $NAT_CHAIN 2>/dev/null; do :; done
+ip6tables -t nat -F $NAT_CHAIN 2>/dev/null || true
+ip6tables -t nat -X $NAT_CHAIN 2>/dev/null || true
+while ip6tables -t filter -D OUTPUT -j $FILTER_CHAIN 2>/dev/null; do :; done
+ip6tables -t filter -F $FILTER_CHAIN 2>/dev/null || true
+ip6tables -t filter -X $FILTER_CHAIN 2>/dev/null || true
 """.trimIndent() + "\n"
 
             val updateBinary = """

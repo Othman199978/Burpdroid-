@@ -183,3 +183,24 @@ interface NoteDao {
     @Query("DELETE FROM notes WHERE projectId = :projectId")
     suspend fun clearProject(projectId: Long)
 }
+
+@Dao
+interface ObservationDao {
+    @Query("SELECT * FROM observations WHERE projectId = :projectId ORDER BY timestamp DESC")
+    fun observeByProject(projectId: Long): Flow<List<ObservationEntity>>
+
+    @Query("SELECT * FROM observations WHERE projectId = :projectId ORDER BY timestamp DESC")
+    suspend fun getAllByProject(projectId: Long): List<ObservationEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(observation: ObservationEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(observations: List<ObservationEntity>)
+
+    @Query("DELETE FROM observations WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM observations WHERE projectId = :projectId")
+    suspend fun clearProject(projectId: Long)
+}

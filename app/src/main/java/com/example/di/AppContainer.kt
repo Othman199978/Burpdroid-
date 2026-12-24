@@ -6,9 +6,11 @@ import com.example.data.AppPreferences
 import com.example.data.BurpDroidDatabase
 import com.example.data.BurpDroidRepository
 import com.example.engine.CertificateAuthority
+import com.example.engine.ConformanceEngine
 import com.example.engine.HttpReplayEngine
 import com.example.engine.InterceptManager
 import com.example.engine.IntruderEngine
+import com.example.engine.LocalCollaboratorServer
 import com.example.engine.MagiskRootManager
 import com.example.engine.MatchReplaceEngine
 import com.example.engine.NetworkDiagnosticsBus
@@ -34,7 +36,11 @@ class AppContainer(context: Context) {
         onEnabledChanged = { enabled -> preferences.setInterceptEnabledPersisted(enabled) }
     )
     val matchReplaceEngine = MatchReplaceEngine()
-    val pluginManager = PluginManager()
+    val pluginManager = PluginManager().apply {
+        loadBundledJsPlugins(appContext)
+    }
+    val conformanceEngine = ConformanceEngine()
+    val collaboratorServer = LocalCollaboratorServer()
 
     val magiskRootManager = MagiskRootManager(
         filesDir = appContext.filesDir,

@@ -32,6 +32,9 @@ import com.example.data.SessionPresetEntity
 import com.example.engine.AppSecurityInspector
 import com.example.engine.AppTrustAssessment
 import com.example.engine.CaHealthReport
+import com.example.engine.ConformanceCheckType
+import com.example.engine.ConformanceEngine
+import com.example.engine.ConformanceRunOptions
 import com.example.engine.InstalledAppEntry
 import com.example.engine.LeafVerificationResult
 import com.example.engine.MagiskRootManager
@@ -40,6 +43,7 @@ import com.example.engine.PassiveAnalyzer
 import com.example.engine.PayloadProcessingRule
 import com.example.engine.QuettaExtensionArtifact
 import com.example.engine.QuettaExtensionGenerator
+import com.example.engine.WebViewJsScriptExecutor
 import com.example.service.BurpDroidVpnService
 import com.example.service.ProxyForegroundService
 import com.example.ui.i18n.AppStrings
@@ -86,7 +90,9 @@ enum class ToolScreen {
     API_WORKSPACE,
     SESSION_INSPECTOR,
     WORKFLOWS,
-    NETWORK_DIAGNOSTICS
+    NETWORK_DIAGNOSTICS,
+    CONFORMANCE,
+    COLLABORATOR
 }
 
 data class NavEntry(
@@ -134,6 +140,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val cookies = repository.cookies.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val auditLogs = repository.auditLogs.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val notes = repository.notes.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val observations = repository.observations.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _conformanceRunning = MutableStateFlow(false)
+    val conformanceRunning: StateFlow<Boolean> = _conformanceRunning.asStateFlow()
+    private val _conformanceStatus = MutableStateFlow<String?>(null)
+    val conformanceStatus: StateFlow<String?> = _conformanceStatus.asStateFlow()
+
+    val collaboratorRunning = container.collaboratorServer.isRunning
+    val collaboratorPort = container.collaboratorServer.boundPort
+    val collaboratorLanIp = container.collaboratorServer.lanIp
+    val collaboratorTokens = container.collaboratorServer.tokens
+    val collaboratorInteractions = container.collaboratorServer.interactions
+    val collaboratorUnknownLogs = container.collaboratorServer.unknownPathLogs
+    val collaboratorLastError = container.collaboratorServer.lastError
 
     val proxyRunning = container.proxyServer.isRunning
     val proxyStatusText = container.proxyServer.statusText
@@ -823,6 +843,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             responseBodyText = result.bodyText,
                             responseTimeMs = result.durationMs,
                             responseSizeBytes = result.sizeBytes,
+                            responseProtocol = result.protocol,
                             errorMessage = null,
                             scopeBlocked = false,
                             requestHistory = updatedHist
@@ -1020,6 +1041,69 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // --- Plugins ---
     fun togglePlugin(id: String, enabled: Boolean) = container.pluginManager.setEnabled(id, enabled)
     fun clearPluginLogs() = container.pluginManager.clearLogs()
+    fun importJsPlugin(manifestJson: String, scriptSource: String): String {
+        val result = container.pluginManager.registerJsPluginFromManifest(
+            manifestJson = manifestJson,
+            scriptSource = scriptSource,
+            executor = WebViewJsScriptExecutor(app),
+            enabled = false
+        )
+        return if (result.error != null) {
+            result.error
+        } else {
+            val warns = if (result.warnings.isNotEmpty()) " (${result.warnings.size} warning(s))" else ""
+            "Loaded ${result.manifest?.name}$warns"
+        }.also { showToast(it) }
+    }
+
+    // --- Conformance Engine (Room v5) ---
+    fun runConformanceChecks(
+        url: String,
+        checks: Set<ConformanceCheckType>,
+        includeRateLimit: Boolean,
+        userConfirmed: Boolean
+    ) {
+        if (_conformanceRunning.value) return
+        _conformanceRunning.value = true
+        _conformanceStatus.value = null
+        viewModelScope.launch {
+            try {
+                val res = container.conformanceEngine.run(
+                    rawUrl = url,
+                    scopeRules = repository.currentScopeModels(),
+                    options = ConformanceRunOptions(
+                        userConfirmed = userConfirmed,
+                        enabledChecks = checks,
+                        includeRateLimitCheck = includeRateLimit
+                    )
+                )
+                if (res.refused) {
+                    _conformanceStatus.value = res.refusalReason ?: "Refused"
+                } else {
+                    repository.addObservations(res.observations)
+                    _conformanceStatus.value = "Completed (${res.requestsSent} request(s), ${res.observations.size} observation(s))."
+                }
+            } finally {
+                _conformanceRunning.value = false
+            }
+        }
+    }
+
+    fun deleteObservation(id: Long) = viewModelScope.launch { repository.deleteObservation(id) }
+    fun clearObservations() = viewModelScope.launch { repository.clearObservations() }
+    fun exportObservationsJson(): String = ConformanceEngine.exportJson(observations.value)
+
+    // --- Local Collaborator ---
+    fun startCollaborator(port: Int = 0, listenOnLan: Boolean = false) {
+        container.collaboratorServer.start(port = port, listenOnLan = listenOnLan)
+    }
+
+    fun stopCollaborator() = container.collaboratorServer.stop()
+    fun generateCollaboratorToken() = container.collaboratorServer.generateToken()
+    fun collaboratorCallbackUrl(token: String, useLanIp: Boolean): String =
+        container.collaboratorServer.callbackUrlFor(token, useLanIp = useLanIp)
+    fun clearCollaboratorLogs() = container.collaboratorServer.clearLogs()
+    fun exportCollaboratorJson(): String = container.collaboratorServer.exportJson()
 
     // --- Export / Import & Report ---
     suspend fun exportProjectJson(): String = withContext(Dispatchers.IO) {

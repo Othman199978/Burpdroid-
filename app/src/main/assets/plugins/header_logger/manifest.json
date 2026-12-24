@@ -1,0 +1,11 @@
+{
+  "id": "js.header_logger",
+  "name": "Header Logger (JS Sandbox)",
+  "version": "1.0.0",
+  "author": "BurpDroid Built-in",
+  "description": "Logs HTTP method, URL, and response status from inside the offline WebView JS sandbox.",
+  "entry": "plugin.js",
+  "apiVersion": "1.0",
+  "hooks": ["onRequest", "onResponse"],
+  "permissions": ["READ_REQUEST_HEADERS", "READ_RESPONSE_HEADERS", "WRITE_PLUGIN_LOG"]
+}

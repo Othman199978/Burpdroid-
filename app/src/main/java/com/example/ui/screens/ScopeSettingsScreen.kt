@@ -315,6 +315,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     var connectTimeout by remember(cfg) { mutableStateOf(cfg.connectTimeoutMs.toString()) }
     var readTimeout by remember(cfg) { mutableStateOf(cfg.readTimeoutMs.toString()) }
     var keepAlive by remember(cfg) { mutableStateOf(cfg.keepAlive) }
+    var forceHttp11 by remember(cfg) { mutableStateOf(cfg.forceHttp11ClientSide) }
     var upType by remember(cfg) { mutableStateOf(cfg.upstreamType) }
     var upHost by remember(cfg) { mutableStateOf(cfg.upstreamHost) }
     var upPort by remember(cfg) { mutableStateOf(cfg.upstreamPort.toString()) }
@@ -489,6 +490,24 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                             Text(s.autoPassiveAnalysis, style = MaterialTheme.typography.bodyMedium)
                             Switch(checked = autoAnalyze, onCheckedChange = { vm.setAutoAnalyze(it) })
                         }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text(
+                                    text = s.forceHttp11Label,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                Text(
+                                    text = s.forceHttp11Note,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = forceHttp11,
+                                onCheckedChange = { forceHttp11 = it },
+                                modifier = Modifier.testTag("settings_force_http11_switch")
+                            )
+                        }
                     }
                 }
             }
@@ -537,7 +556,8 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                                         upstreamHost = upHost,
                                         upstreamPort = upPort.toIntOrNull() ?: 8888,
                                         upstreamUser = upUser,
-                                        upstreamPass = upPass
+                                        upstreamPass = upPass,
+                                        forceHttp11ClientSide = forceHttp11
                                     )
                                 )
                             },

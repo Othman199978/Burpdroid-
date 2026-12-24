@@ -17,9 +17,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SessionPresetEntity::class,
         CookieEntryEntity::class,
         AuditLogEntity::class,
-        NoteEntity::class
+        NoteEntity::class,
+        ObservationEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class BurpDroidDatabase : RoomDatabase() {
@@ -32,6 +33,7 @@ abstract class BurpDroidDatabase : RoomDatabase() {
     abstract fun cookieEntryDao(): CookieEntryDao
     abstract fun auditLogDao(): AuditLogDao
     abstract fun noteDao(): NoteDao
+    abstract fun observationDao(): ObservationDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -80,6 +82,31 @@ abstract class BurpDroidDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS observations (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        projectId INTEGER NOT NULL,
+                        url TEXT NOT NULL,
+                        method TEXT NOT NULL,
+                        checkName TEXT NOT NULL,
+                        severity TEXT NOT NULL,
+                        confidence TEXT NOT NULL,
+                        evidenceRequest TEXT NOT NULL,
+                        evidenceResponse TEXT NOT NULL,
+                        timestamp INTEGER NOT NULL,
+                        userConfirmed INTEGER NOT NULL,
+                        owaspCategory TEXT NOT NULL,
+                        cweId TEXT NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS idx_observations_project_time ON observations(projectId, timestamp)")
+            }
+        }
+
         @Volatile
         private var instance: BurpDroidDatabase? = null
 
@@ -90,7 +117,7 @@ abstract class BurpDroidDatabase : RoomDatabase() {
                     BurpDroidDatabase::class.java,
                     "burpdroid.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { instance = it }
             }

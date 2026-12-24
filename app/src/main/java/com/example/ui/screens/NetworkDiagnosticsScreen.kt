@@ -125,6 +125,14 @@ fun NetworkDiagnosticsScreen(vm: MainViewModel, onBack: () -> Unit) {
                             }
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                 Text(snap.routeSummary, fontFamily = MonoFontFamily, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
+                                if (snap.boundAddresses.isNotEmpty()) {
+                                    Text(
+                                        "Bound: ${snap.boundAddresses.joinToString(", ")}",
+                                        fontFamily = MonoFontFamily,
+                                        fontSize = 10.sp,
+                                        color = CyberCyan
+                                    )
+                                }
                             }
                             if (snap.lastError.isNotBlank()) {
                                 Text(snap.lastError, style = MaterialTheme.typography.bodySmall, color = CoralRed)

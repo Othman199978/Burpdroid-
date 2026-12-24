@@ -383,6 +383,12 @@ fun IntruderToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                             ) {
                                 Text("#${row.index}", fontFamily = MonoFontFamily, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 StatusBadge(row.statusCode)
+                                if (row.protocol.isNotBlank()) {
+                                    PillTag(
+                                        text = formatProtocolBadge(row.protocol),
+                                        color = if (row.protocol.contains("2") || row.protocol.contains("quic")) CyberCyan else BurpOrange
+                                    )
+                                }
                                 Text(
                                     text = row.payloadDisplay,
                                     fontFamily = MonoFontFamily,

@@ -661,6 +661,26 @@ fun PluginsToolScreen(vm: MainViewModel, onBack: () -> Unit) {
     val s = LocalAppStrings.current
     val plugins by vm.plugins.collectAsStateWithLifecycle()
     val logs by vm.pluginLogs.collectAsStateWithLifecycle()
+    var showImportDialog by remember { mutableStateOf(false) }
+    var manifestInput by remember {
+        mutableStateOf(
+            """{
+  "id": "user.custom_tagger",
+  "name": "Custom Header Logger",
+  "version": "1.0",
+  "hooks": ["onRequest"],
+  "permissions": ["READ_REQUEST_HEADERS", "WRITE_PLUGIN_LOG"]
+}"""
+        )
+    }
+    var scriptInput by remember {
+        mutableStateOf(
+            """function onRequest(ctx) {
+  brp.log("Seen " + ctx.method + " " + ctx.url);
+  return { log: "ok" };
+}"""
+        )
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         ToolTopBar(
@@ -675,12 +695,24 @@ fun PluginsToolScreen(vm: MainViewModel, onBack: () -> Unit) {
         )
         LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
-                Text(s.pluginsNotice, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(s.pluginsSandboxNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            item {
+                Button(
+                    onClick = { showImportDialog = true },
+                    colors = ButtonDefaults.buttonColors(containerColor = BurpOrange, contentColor = Color(0xFF1A0900)),
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("plugins_import_js_btn")
+                ) {
+                    Icon(Icons.Outlined.Extension, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(s.pluginsImportJsBtn, fontWeight = FontWeight.Bold)
+                }
             }
             items(plugins, key = { it.plugin.id }) { state ->
+                val isJs = state.plugin is com.example.engine.JsSandboxedPlugin
                 Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.medium, border = BorderStroke(1.dp, BorderSubtle), modifier = Modifier.fillMaxWidth()) {
                     Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Icon(Icons.Outlined.Extension, contentDescription = null, tint = CyberCyan)
+                        Icon(Icons.Outlined.Extension, contentDescription = null, tint = if (isJs) BurpOrange else CyberCyan)
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("${state.plugin.name} v${state.plugin.version}", style = MaterialTheme.typography.titleSmall)
                             Text(state.plugin.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -688,6 +720,7 @@ fun PluginsToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
+                                PillTag(if (isJs) "JS SANDBOX" else "KOTLIN", if (isJs) BurpOrange else CyberCyan)
                                 PillTag("API v${state.plugin.apiVersion}", CyberCyan)
                                 PillTag(state.plugin.author, EmeraldOk)
                                 PillTag("Calls: ${state.invocationCount}", BurpOrange)
@@ -698,6 +731,14 @@ fun PluginsToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                                     fontFamily = MonoFontFamily, fontSize = 10.sp, color = AmberWarn
                                 )
                             }
+                            if (state.plugin is com.example.engine.JsSandboxedPlugin) {
+                                if (state.plugin.loadWarnings.isNotEmpty()) {
+                                    Text(
+                                        "Warnings: ${state.plugin.loadWarnings.joinToString("; ")}",
+                                        fontFamily = MonoFontFamily, fontSize = 10.sp, color = CoralRed
+                                    )
+                                }
+                            }
                         }
                         Switch(checked = state.enabled, onCheckedChange = { vm.togglePlugin(state.plugin.id, it) })
                     }
@@ -705,7 +746,7 @@ fun PluginsToolScreen(vm: MainViewModel, onBack: () -> Unit) {
             }
             item {
                 CodePanel(
-                    text = "interface BurpDroidPlugin {\n  val apiVersion: String\n  val declaredPermissions: List<String>\n  fun onRequest(ctx: PluginMessageContext): PluginHookResult?\n  fun onResponse(ctx: PluginMessageContext): PluginHookResult?\n}\n// In-process Kotlin hooks only; external .dex/.jar/.so loading is disabled.",
+                    text = "// WebView JS Sandbox API (500ms timeout, no file/content/network access)\nfunction onRequest(ctx) {\n  brp.log('seen ' + ctx.method + ' ' + ctx.url);\n  return { headers: ctx.headers, log: 'ok' };\n}\nfunction onResponse(ctx) { return { log: 'status=' + ctx.statusCode }; }",
                     language = SyntaxLanguage.PLAIN,
                     wrapLines = true
                 )
@@ -717,5 +758,45 @@ fun PluginsToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                 item { Text(s.pluginsNoLogs, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         }
+    }
+
+    if (showImportDialog) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showImportDialog = false },
+            title = { Text(s.pluginsImportJsBtn) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        OutlinedTextField(
+                            value = manifestInput,
+                            onValueChange = { manifestInput = it },
+                            label = { Text("manifest.json") },
+                            textStyle = MonoCodeStyle,
+                            minLines = 4,
+                            maxLines = 7,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = scriptInput,
+                            onValueChange = { scriptInput = it },
+                            label = { Text("plugin.js") },
+                            textStyle = MonoCodeStyle,
+                            minLines = 4,
+                            maxLines = 7,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    vm.importJsPlugin(manifestInput, scriptInput)
+                    showImportDialog = false
+                }) { Text(s.importAction) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { showImportDialog = false }) { Text(s.cancel) }
+            }
+        )
     }
 }

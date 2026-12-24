@@ -76,6 +76,10 @@ class BurpDroidRepository(
         db.noteDao().observeByProject(pid)
     }
 
+    val observations: Flow<List<ObservationEntity>> = activeProjectId.flatMapLatest { pid ->
+        db.observationDao().observeByProject(pid)
+    }
+
     suspend fun ensureDefaultProject() {
         if (db.projectDao().count() == 0) {
             val id = db.projectDao().insert(
@@ -305,6 +309,17 @@ class BurpDroidRepository(
         db.noteDao().update(note.copy(updatedAt = System.currentTimeMillis()))
 
     suspend fun deleteNote(id: Long) = db.noteDao().deleteById(id)
+
+    // --- Conformance Observations (Room v5) ---
+    suspend fun addObservations(list: List<ObservationEntity>) {
+        if (list.isEmpty()) return
+        val pid = activeProjectId.value
+        db.observationDao().insertAll(list.map { it.copy(projectId = pid) })
+    }
+
+    suspend fun deleteObservation(id: Long) = db.observationDao().deleteById(id)
+
+    suspend fun clearObservations() = db.observationDao().clearProject(activeProjectId.value)
 
     // --- Export / Import JSON ---
 

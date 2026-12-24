@@ -30,6 +30,7 @@ data class ReplayResult(
     val bodyText: String = "",
     val durationMs: Long = 0,
     val sizeBytes: Int = 0,
+    val protocol: String = "",
     val errorMessage: String? = null
 )
 
@@ -185,7 +186,8 @@ class HttpReplayEngine(
                     headersText = respHeadersText,
                     bodyText = bodyStr,
                     durationMs = elapsedMs,
-                    sizeBytes = rawBytes.size
+                    sizeBytes = rawBytes.size,
+                    protocol = resp.protocol.name.lowercase()
                 )
             }
         } catch (e: Exception) {

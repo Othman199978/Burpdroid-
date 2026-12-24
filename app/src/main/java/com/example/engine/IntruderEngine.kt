@@ -296,6 +296,7 @@ class IntruderEngine(
                             lengthBytes = res.sizeBytes,
                             timeMs = res.durationMs,
                             url = u,
+                            protocol = res.protocol,
                             responsePreview = res.bodyText.take(240),
                             error = if (res.success) null else res.errorMessage
                         )

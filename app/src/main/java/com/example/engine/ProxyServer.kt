@@ -76,7 +76,8 @@ class ProxyServer(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var serverJob: Job? = null
-    private var serverSocket: ServerSocket? = null
+    private val boundSockets = java.util.concurrent.CopyOnWriteArrayList<ServerSocket>()
+    private var boundPortValue: Int = 0
 
     private val _isRunning = MutableStateFlow(false)
     val isRunning: StateFlow<Boolean> = _isRunning.asStateFlow()
@@ -87,11 +88,18 @@ class ProxyServer(
     private val _activeConnections = MutableStateFlow(0)
     val activeConnections: StateFlow<Int> = _activeConnections.asStateFlow()
 
+    private val _acceptedConnections = MutableStateFlow(0L)
+    val acceptedConnections: StateFlow<Long> = _acceptedConnections.asStateFlow()
+
     private val _wsFrames = MutableStateFlow<List<WsFrameRecord>>(emptyList())
     val wsFrames: StateFlow<List<WsFrameRecord>> = _wsFrames.asStateFlow()
 
     private val _extensionIngestCount = MutableStateFlow(0)
     val extensionIngestCount: StateFlow<Int> = _extensionIngestCount.asStateFlow()
+
+    fun boundAddresses(): List<InetAddress> = boundSockets.mapNotNull { it.inetAddress }
+
+    fun boundPort(): Int = boundPortValue
 
     private val bridgeJson = Json { ignoreUnknownKeys = true }
 
@@ -110,33 +118,59 @@ class ProxyServer(
         serverJob = scope.launch {
             try {
                 certificateAuthority.ensureInitialized()
-                val bindAddr = InetAddress.getByName(config.bindHost.ifBlank { "127.0.0.1" })
-                val ss = ServerSocket()
-                ss.reuseAddress = true
-                ss.bind(InetSocketAddress(bindAddr, config.port))
-                serverSocket = ss
-                _isRunning.value = true
-                _statusText.value = "Listening on ${config.bindHost}:${config.port}"
-                repository.logAudit("INFO", "PROXY", "Proxy started on ${config.bindHost}:${config.port}")
+                val rawHost = config.bindHost.trim().ifBlank { "127.0.0.1" }
+                val primaryAddr = InetAddress.getByName(rawHost)
+                val primarySocket = ServerSocket().apply {
+                    reuseAddress = true
+                    bind(InetSocketAddress(primaryAddr, config.port))
+                }
+                boundSockets.clear()
+                boundSockets.add(primarySocket)
+                val actualPort = primarySocket.localPort
+                boundPortValue = actualPort
 
-                while (isActive && !ss.isClosed) {
-                    val client = try { ss.accept() } catch (_: Exception) { break }
-                    launch {
-                        _activeConnections.value = _activeConnections.value + 1
-                        try {
-                            handleClient(client, config)
-                        } catch (_: Exception) {
-                            // connection closed / reset
-                        } finally {
-                            try { client.close() } catch (_: Exception) {}
-                            _activeConnections.value = (_activeConnections.value - 1).coerceAtLeast(0)
+                // Attempt companion IPv6 bind on the exact same port (graceful IPv4-only fallback)
+                val secondaryHost: String? = when {
+                    rawHost == "127.0.0.1" || rawHost.equals("localhost", ignoreCase = true) -> "::1"
+                    rawHost == "0.0.0.0" -> "::"
+                    else -> null
+                }
+                if (secondaryHost != null) {
+                    try {
+                        val v6Addr = InetAddress.getByName(secondaryHost)
+                        val v6Socket = ServerSocket().apply {
+                            reuseAddress = true
+                            bind(InetSocketAddress(v6Addr, actualPort))
                         }
+                        boundSockets.add(v6Socket)
+                    } catch (e: Exception) {
+                        diagnosticsBus?.recordError("IPv6 bind unavailable on [$secondaryHost]:$actualPort (${e.message}); continuing IPv4-only")
+                        repository.logAudit("WARN", "PROXY", "IPv6 bind skipped on [$secondaryHost]:$actualPort — ${e.message}")
                     }
                 }
+
+                val addrStrings = boundSockets.mapNotNull { s ->
+                    s.inetAddress?.hostAddress?.let { h -> if (h.contains(':')) "[$h]:$actualPort" else "$h:$actualPort" }
+                }
+                diagnosticsBus?.setBoundAddresses(addrStrings)
+                _isRunning.value = true
+                _statusText.value = "Listening on ${addrStrings.joinToString(", ")}"
+                repository.logAudit("INFO", "PROXY", "Proxy started on ${addrStrings.joinToString(", ")}")
+
+                val acceptJobs = boundSockets.map { ss ->
+                    launch {
+                        acceptLoop(ss, config)
+                    }
+                }
+                acceptJobs.forEach { it.join() }
             } catch (e: Exception) {
                 _statusText.value = "Error: ${e.message}"
                 repository.logAudit("WARN", "PROXY", "Proxy error: ${e.message}")
             } finally {
+                boundSockets.forEach { s -> try { s.close() } catch (_: Exception) {} }
+                boundSockets.clear()
+                boundPortValue = 0
+                diagnosticsBus?.setBoundAddresses(emptyList())
                 _isRunning.value = false
                 if (!_statusText.value.startsWith("Error:")) {
                     _statusText.value = "Stopped"
@@ -145,10 +179,30 @@ class ProxyServer(
         }
     }
 
+    private suspend fun acceptLoop(ss: ServerSocket, config: ProxyConfig) {
+        while (kotlinx.coroutines.currentCoroutineContext().let { true } && !ss.isClosed) {
+            val client = try { ss.accept() } catch (_: Exception) { break }
+            _acceptedConnections.value = _acceptedConnections.value + 1
+            scope.launch {
+                _activeConnections.value = _activeConnections.value + 1
+                try {
+                    handleClient(client, config)
+                } catch (_: Exception) {
+                    // connection closed / reset
+                } finally {
+                    try { client.close() } catch (_: Exception) {}
+                    _activeConnections.value = (_activeConnections.value - 1).coerceAtLeast(0)
+                }
+            }
+        }
+    }
+
     @Synchronized
     fun stop() {
-        try { serverSocket?.close() } catch (_: Exception) {}
-        serverSocket = null
+        boundSockets.forEach { s -> try { s.close() } catch (_: Exception) {} }
+        boundSockets.clear()
+        boundPortValue = 0
+        diagnosticsBus?.setBoundAddresses(emptyList())
         serverJob?.cancel()
         serverJob = null
         _isRunning.value = false
@@ -164,8 +218,74 @@ class ProxyServer(
 
     private suspend fun handleClient(client: Socket, config: ProxyConfig) {
         client.soTimeout = config.readTimeoutMs
-        val clientIn = BufferedInputStream(client.getInputStream())
+        val clientIn = BufferedInputStream(client.getInputStream(), 8192)
         val clientOut = client.getOutputStream()
+
+        // Peek first byte to detect transparent TLS ClientHello (0x16) with no HTTP CONNECT
+        clientIn.mark(4096)
+        val firstByte = clientIn.read()
+        if (firstByte == -1) return
+        if (firstByte == 0x16) {
+            val peekBuf = ByteArray(4096)
+            peekBuf[0] = 0x16
+            var total = 1
+            // Wait briefly for the ClientHello payload (available() avoids blocking past record end)
+            val n = try {
+                clientIn.read(peekBuf, 1, peekBuf.size - 1)
+            } catch (_: Exception) { -1 }
+            if (n > 0) total += n
+
+            val sniHost = SniExtractor.extract(peekBuf, total)
+            if (!sniHost.isNullOrBlank()) {
+                val clientPort = client.port
+                val resolvedApp = runCatching { sourceAppResolver(clientPort) }.getOrDefault("")
+                try {
+                    val sslCtx = certificateAuthority.getSslContextForHost(sniHost)
+                    val replaySocket = object : Socket() {
+                        private val combinedIn = java.io.SequenceInputStream(
+                            ByteArrayInputStream(peekBuf, 0, total),
+                            clientIn
+                        )
+                        override fun getInputStream(): InputStream = combinedIn
+                        override fun getOutputStream(): OutputStream = client.getOutputStream()
+                        override fun getInetAddress(): InetAddress? = client.inetAddress
+                        override fun getLocalAddress(): InetAddress? = client.localAddress
+                        override fun getPort(): Int = client.port
+                        override fun getLocalPort(): Int = client.localPort
+                        override fun isConnected(): Boolean = client.isConnected
+                        override fun isClosed(): Boolean = client.isClosed
+                        override fun close() = client.close()
+                    }
+                    val tlsSocket = sslCtx.socketFactory.createSocket(replaySocket, sniHost, 443, true) as SSLSocket
+                    tlsSocket.useClientMode = false
+                    configureServerAlpn(tlsSocket, config.forceHttp11ClientSide)
+                    tlsSocket.startHandshake()
+                    diagnosticsBus?.recordTlsResult(host = sniHost, success = true, appPackage = resolvedApp)
+                    handleHttpConversation(
+                        clientIn = BufferedInputStream(tlsSocket.getInputStream()),
+                        clientOut = tlsSocket.getOutputStream(),
+                        isHttps = true,
+                        defaultHost = sniHost,
+                        defaultPort = 443,
+                        config = config,
+                        preReadFirstLine = null,
+                        isLoopbackClient = client.inetAddress?.isLoopbackAddress == true,
+                        sourceApp = resolvedApp
+                    )
+                    tlsSocket.close()
+                } catch (e: Exception) {
+                    diagnosticsBus?.recordTlsResult(
+                        host = sniHost,
+                        success = false,
+                        reason = e.message ?: e.javaClass.simpleName,
+                        appPackage = resolvedApp
+                    )
+                    throw e
+                }
+            }
+            return
+        }
+        clientIn.reset()
 
         val firstLine = readLineAscii(clientIn) ?: return
         val parts = firstLine.split(" ")
@@ -193,6 +313,7 @@ class ProxyServer(
                 val sslCtx = certificateAuthority.getSslContextForHost(host)
                 val tlsSocket = sslCtx.socketFactory.createSocket(client, host, port, true) as SSLSocket
                 tlsSocket.useClientMode = false
+                configureServerAlpn(tlsSocket, config.forceHttp11ClientSide)
                 tlsSocket.startHandshake()
                 diagnosticsBus?.recordTlsResult(host = host, success = true, appPackage = resolvedApp)
                 handleHttpConversation(
@@ -934,5 +1055,39 @@ class ProxyServer(
             total += n
         }
         return out.copyOf(total)
+    }
+
+    companion object {
+        /**
+         * Configures server-side ALPN on [sslSocket] for client->proxy TLS termination.
+         * When [forceHttp11] is true (default), advertises only `["http/1.1"]` so HTTP/2-capable
+         * clients fall back cleanly to HTTP/1.1 for reliable interception.
+         * Upstream proxy->server requests continue using OkHttp HTTP/2 negotiation.
+         */
+        fun configureServerAlpn(sslSocket: SSLSocket, forceHttp11: Boolean = true) {
+            val protos = if (forceHttp11) arrayOf("http/1.1") else arrayOf("h2", "http/1.1")
+            val params = sslSocket.sslParameters
+            params.applicationProtocols = protos
+            sslSocket.sslParameters = params
+            // Conscrypt compatibility (Android API 24-28 and Robolectric Conscrypt provider)
+            try {
+                val setter = sslSocket.javaClass.getMethod("setApplicationProtocols", Array<String>::class.java)
+                setter.invoke(sslSocket, protos)
+            } catch (_: Exception) {
+                // Standard JSSE socket handles SSLParameters.applicationProtocols directly.
+            }
+        }
+
+        fun advertisedAlpnProtocols(sslSocket: SSLSocket): List<String> {
+            val fromParams = sslSocket.sslParameters.applicationProtocols?.toList().orEmpty()
+            if (fromParams.isNotEmpty()) return fromParams
+            return try {
+                val getter = sslSocket.javaClass.getMethod("getApplicationProtocols")
+                @Suppress("UNCHECKED_CAST")
+                (getter.invoke(sslSocket) as? Array<String>)?.toList().orEmpty()
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
     }
 }

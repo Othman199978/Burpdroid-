@@ -52,6 +52,7 @@ data class NetworkDiagnosticsSnapshot(
     val captureAllMode: Boolean = false,
     val privateDnsWarning: Boolean = false,
     val activePackageCount: Int = 0,
+    val boundAddresses: List<String> = emptyList(),
     val droppedQuicCount: Long = 0,
     val interceptedDnsCount: Long = 0,
     val tlsSuccessCount: Long = 0,
@@ -65,6 +66,7 @@ data class NetworkDiagnosticsSnapshot(
         appendLine("BurpDroid Network Diagnostics Report")
         appendLine("====================================")
         appendLine("Tunnel State: ${tunnelState.name}")
+        if (boundAddresses.isNotEmpty()) appendLine("Bound Addresses: ${boundAddresses.joinToString(", ")}")
         appendLine("Capture-All Mode: $captureAllMode")
         appendLine("Active Packages: $activePackageCount")
         appendLine("Route Summary: $routeSummary")
@@ -147,6 +149,10 @@ class NetworkDiagnosticsBus(
 
     fun setPrivateDnsWarning(active: Boolean) {
         _snapshot.value = _snapshot.value.copy(privateDnsWarning = active)
+    }
+
+    fun setBoundAddresses(addresses: List<String>) {
+        _snapshot.value = _snapshot.value.copy(boundAddresses = addresses)
     }
 
     fun recordQuicDrop(dstHost: String, dstPort: Int = 443, appPackage: String = "") {
@@ -248,7 +254,8 @@ class NetworkDiagnosticsBus(
             vpnConflictDetail = cur.vpnConflictDetail,
             captureAllMode = cur.captureAllMode,
             privateDnsWarning = cur.privateDnsWarning,
-            activePackageCount = cur.activePackageCount
+            activePackageCount = cur.activePackageCount,
+            boundAddresses = cur.boundAddresses
         )
     }
 
