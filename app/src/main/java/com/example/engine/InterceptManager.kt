@@ -87,6 +87,16 @@ class InterceptManager(
         return true
     }
 
+    /**
+     * Returns true when the user configured an explicit URL regex, method, or content-type
+     * intercept filter that matched this message (Section 5.13 rule #7: noise filtering
+     * must never hide explicitly matched intercepted traffic).
+     */
+    fun hasExplicitFilterMatch(): Boolean {
+        val f = _filter.value
+        return f.urlRegex.isNotBlank() || f.methodFilter.isNotBlank() || f.contentTypeFilter.isNotBlank()
+    }
+
     suspend fun pauseForReview(message: InterceptedMessage): InterceptDecision {
         val deferred = CompletableDeferred<InterceptDecision>()
         pending[message.id] = deferred

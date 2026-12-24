@@ -376,6 +376,39 @@ interface AppStrings {
     val duplicateTab: String
     val followRedirects: String
     val requestHistoryLabel: String
+    // Section 5.13 Smart Capture Filtering
+    val tabMainCaptures: String
+    val tabAllCaptures: String
+    val showAllCapturesToggle: String
+    val captureFilterTitle: String
+    val captureFilterSubtitle: String
+    val captureFilterExtensions: String
+    val captureFilterSubstrings: String
+    val captureFilterMimes: String
+    val captureFilterAddRule: String
+    val captureFilterResetDefaults: String
+    val captureFilterOptionsRule: String
+    val captureReasonPrefix: String
+    val starRequest: String
+    val unstarRequest: String
+    // Section 5.14 Per-App VPN & Diagnostics
+    val vpnTunnelLabel: String
+    val vpnStartApplyBtn: String
+    val vpnStopBtn: String
+    val vpnCaptureAllLabel: String
+    val vpnCaptureAllWarn: String
+    val vpnDnsResolverLabel: String
+    val vpnStrictQuicLabel: String
+    val vpnStrictQuicWarn: String
+    val vpnConflictOpenSettings: String
+    val vpnShowSystemApps: String
+    val vpnInstallMagiskCa: String
+    val vpnInstallMagiskCaConfirm: String
+    val networkDiagnosticsTitle: String
+    val networkDiagnosticsSub: String
+    val diagnosticsExportBtn: String
+    val diagnosticsPrivateDnsWarn: String
+    val diagnosticsKnownLimits: String
 
     companion object {
         val EN: AppStrings = object : AppStrings {
@@ -737,6 +770,37 @@ interface AppStrings {
             override val duplicateTab = "Duplicate"
             override val followRedirects = "Follow Redirects"
             override val requestHistoryLabel = "Tab History"
+            override val tabMainCaptures = "Main Captures"
+            override val tabAllCaptures = "All Captures"
+            override val showAllCapturesToggle = "Show all captures"
+            override val captureFilterTitle = "Smart Capture Filtering"
+            override val captureFilterSubtitle = "Nothing is deleted from the database. Noise rules only hide low-value traffic from Main Captures."
+            override val captureFilterExtensions = "Excluded Extensions"
+            override val captureFilterSubstrings = "Excluded URL Substrings"
+            override val captureFilterMimes = "Excluded MIME Types"
+            override val captureFilterAddRule = "Add Rule"
+            override val captureFilterResetDefaults = "Reset to defaults"
+            override val captureFilterOptionsRule = "Filter OPTIONS preflight without body"
+            override val captureReasonPrefix = "Rule:"
+            override val starRequest = "Pin"
+            override val unstarRequest = "Unpin"
+            override val vpnTunnelLabel = "VPN Tunnel"
+            override val vpnStartApplyBtn = "Apply VPN"
+            override val vpnStopBtn = "Stop VPN"
+            override val vpnCaptureAllLabel = "Capture all apps"
+            override val vpnCaptureAllWarn = "Routing all apps increases battery and data usage. BurpDroid itself is excluded to prevent loops."
+            override val vpnDnsResolverLabel = "DNS Resolver (UDP/53)"
+            override val vpnStrictQuicLabel = "Strict QUIC Drop Route (Experimental)"
+            override val vpnStrictQuicWarn = "Adds a 0.0.0.0/0 route to drop UDP/443 inside the TUN. May block non-HTTP raw TCP apps (e.g. 1DM) unless root BURPDROID_NAT is used."
+            override val vpnConflictOpenSettings = "Open VPN Settings"
+            override val vpnShowSystemApps = "Show system apps"
+            override val vpnInstallMagiskCa = "Install system CA (Magisk)"
+            override val vpnInstallMagiskCaConfirm = "Temporarily mount BurpDroid Root CA into the Android system trust store via Magisk tmpfs? This is reversible and resets on reboot."
+            override val networkDiagnosticsTitle = "Network Diagnostics"
+            override val networkDiagnosticsSub = "VPN state, QUIC drops, DNS & TLS"
+            override val diagnosticsExportBtn = "Export Report"
+            override val diagnosticsPrivateDnsWarn = "Android Private DNS (DoT TCP/853) is active and may bypass UDP/53 DNS interception."
+            override val diagnosticsKnownLimits = "Limits: Pinned apps need root-level tooling; VPN-aware apps may refuse tunneling; Private DNS bypasses UDP/53; download managers like 1DM may open raw sockets; only one Android VPN can run at a time."
         }
 
         val AR: AppStrings = object : AppStrings {
@@ -1098,6 +1162,37 @@ interface AppStrings {
             override val duplicateTab = "نسخ التبويب"
             override val followRedirects = "تتبع التحويلات"
             override val requestHistoryLabel = "سجل التبويب"
+            override val tabMainCaptures = "الالتقاطات الرئيسية"
+            override val tabAllCaptures = "كل الالتقاطات"
+            override val showAllCapturesToggle = "عرض كل الالتقاطات"
+            override val captureFilterTitle = "تصفية الالتقاط الذكية"
+            override val captureFilterSubtitle = "لا يُحذف أي طلب من قاعدة البيانات. قواعد الضوضاء تُخفي الطلبات الثانوية فقط من العرض الرئيسي."
+            override val captureFilterExtensions = "الامتدادات المستبعدة"
+            override val captureFilterSubstrings = "مقاطع الرابط المستبعدة"
+            override val captureFilterMimes = "أنواع MIME المستبعدة"
+            override val captureFilterAddRule = "إضافة قاعدة"
+            override val captureFilterResetDefaults = "استعادة الافتراضي"
+            override val captureFilterOptionsRule = "تصفية طلبات OPTIONS بدون محتوى"
+            override val captureReasonPrefix = "القاعدة:"
+            override val starRequest = "تثبيت"
+            override val unstarRequest = "إلغاء التثبيت"
+            override val vpnTunnelLabel = "نفق VPN"
+            override val vpnStartApplyBtn = "تطبيق VPN"
+            override val vpnStopBtn = "إيقاف VPN"
+            override val vpnCaptureAllLabel = "التقاط جميع التطبيقات"
+            override val vpnCaptureAllWarn = "توجيه كل التطبيقات يزيد استهلاك البطارية والبيانات. يُستثنى BurpDroid تلقائياً لمنع الحلقات."
+            override val vpnDnsResolverLabel = "محلل DNS (UDP/53)"
+            override val vpnStrictQuicLabel = "مسار إسقاط QUIC الصارم (تجريبي)"
+            override val vpnStrictQuicWarn = "يضيف مسار 0.0.0.0/0 لإسقاط UDP/443 داخل النفق، وقد يحجب تطبيقات TCP الخام مثل 1DM ما لم يُستخدم root BURPDROID_NAT."
+            override val vpnConflictOpenSettings = "فتح إعدادات VPN"
+            override val vpnShowSystemApps = "إظهار تطبيقات النظام"
+            override val vpnInstallMagiskCa = "تثبيت CA للنظام (Magisk)"
+            override val vpnInstallMagiskCaConfirm = "هل تريد تركيب شهادة الجذر مؤقتاً في مخزن النظام عبر Magisk tmpfs؟ يمكن عكس التغيير ويُزال عند إعادة التشغيل."
+            override val networkDiagnosticsTitle = "تشخيص الشبكة"
+            override val networkDiagnosticsSub = "حالة VPN وإسقاط QUIC و DNS و TLS"
+            override val diagnosticsExportBtn = "تصدير التقرير"
+            override val diagnosticsPrivateDnsWarn = "نظام DNS الخاص (DoT TCP/853) مُفعّل وقد يتجاوز اعتراض UDP/53."
+            override val diagnosticsKnownLimits = "القيود: التطبيقات ذات تثبيت الشهادة تحتاج أدوات root؛ بعض التطبيقات ترفض VPN؛ DNS الخاص يتجاوز UDP/53؛ مديرو التحميل مثل 1DM قد يفتحون مقابس خام؛ لا يعمل سوى VPN واحد في وقت واحد."
         }
 
         fun forCode(code: String): AppStrings = if (code.lowercase().startsWith("ar")) AR else EN

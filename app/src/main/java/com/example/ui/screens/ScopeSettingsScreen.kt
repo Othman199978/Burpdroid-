@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.common.CaptureFilterRule
 import com.example.common.ScopeEngine
 import com.example.common.UpstreamProxyType
 import com.example.ui.MainViewModel
@@ -298,10 +299,16 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     val languageCode by vm.languageCode.collectAsStateWithLifecycle()
     val darkAppTheme by vm.darkAppTheme.collectAsStateWithLifecycle()
     val syntaxLight by vm.syntaxLightTheme.collectAsStateWithLifecycle()
+    val captureConfig by vm.captureFilterConfig.collectAsStateWithLifecycle()
+    val vpnDnsResolver by vm.vpnDnsResolver.collectAsStateWithLifecycle()
     val isRestoring by vm.isRestoringNetwork.collectAsStateWithLifecycle()
     val lastRestore by vm.lastRestoreReport.collectAsStateWithLifecycle()
     val projects by vm.projects.collectAsStateWithLifecycle()
     val activeProjectId by vm.activeProjectId.collectAsStateWithLifecycle()
+
+    var newFilterKind by remember { mutableStateOf("EXT") } // EXT, SUB, MIME
+    var newFilterPattern by remember { mutableStateOf("") }
+    var dnsInput by remember(vpnDnsResolver) { mutableStateOf(vpnDnsResolver) }
 
     var bindHost by remember(cfg) { mutableStateOf(cfg.bindHost) }
     var portStr by remember(cfg) { mutableStateOf(cfg.port.toString()) }
@@ -538,6 +545,133 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                             modifier = Modifier.fillMaxWidth().height(48.dp).testTag("settings_save_button")
                         ) {
                             Text(s.saveProxySettings, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+
+            // Smart Capture Filtering Rules (Section 5.13)
+            item {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = MaterialTheme.shapes.large,
+                    border = BorderStroke(1.dp, BurpOrange.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth().testTag("smart_capture_settings_card")
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(s.captureFilterTitle, style = MaterialTheme.typography.titleMedium)
+                                Text(s.captureFilterSubtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Switch(
+                                checked = captureConfig.enabled,
+                                onCheckedChange = { vm.updateCaptureFilterConfig(captureConfig.copy(enabled = it)) },
+                                modifier = Modifier.testTag("capture_filter_master_switch")
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                            Text(s.captureFilterOptionsRule, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                            Switch(
+                                checked = captureConfig.filterOptionsPreflightWithoutBody,
+                                onCheckedChange = { vm.updateCaptureFilterConfig(captureConfig.copy(filterOptionsPreflightWithoutBody = it)) }
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                            FilterChip(selected = newFilterKind == "EXT", onClick = { newFilterKind = "EXT" }, label = { Text(s.captureFilterExtensions, maxLines = 1) })
+                            FilterChip(selected = newFilterKind == "SUB", onClick = { newFilterKind = "SUB" }, label = { Text(s.captureFilterSubstrings, maxLines = 1) })
+                            FilterChip(selected = newFilterKind == "MIME", onClick = { newFilterKind = "MIME" }, label = { Text(s.captureFilterMimes, maxLines = 1) })
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                OutlinedTextField(
+                                    value = newFilterPattern,
+                                    onValueChange = { newFilterPattern = it },
+                                    placeholder = { Text(when (newFilterKind) { "EXT" -> ".woff2"; "SUB" -> "/metrics"; else -> "image/*" }) },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f).testTag("capture_filter_new_input")
+                                )
+                            }
+                            Button(
+                                onClick = {
+                                    val p = newFilterPattern.trim()
+                                    if (p.isNotEmpty()) {
+                                        val rule = CaptureFilterRule(id = "${newFilterKind.lowercase()}:$p:${System.currentTimeMillis()}", pattern = p, enabled = true)
+                                        val updated = when (newFilterKind) {
+                                            "EXT" -> captureConfig.copy(excludedExtensions = listOf(rule) + captureConfig.excludedExtensions)
+                                            "SUB" -> captureConfig.copy(excludedSubstrings = listOf(rule) + captureConfig.excludedSubstrings)
+                                            else -> captureConfig.copy(excludedMimeTypes = listOf(rule) + captureConfig.excludedMimeTypes)
+                                        }
+                                        vm.updateCaptureFilterConfig(updated)
+                                        newFilterPattern = ""
+                                    }
+                                },
+                                modifier = Modifier.height(48.dp)
+                            ) { Text(s.captureFilterAddRule) }
+                        }
+                        val activeList = when (newFilterKind) {
+                            "EXT" -> captureConfig.excludedExtensions
+                            "SUB" -> captureConfig.excludedSubstrings
+                            else -> captureConfig.excludedMimeTypes
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                            activeList.forEach { rule ->
+                                FilterChip(
+                                    selected = rule.enabled,
+                                    onClick = {
+                                        val toggled = activeList.map { if (it.id == rule.id) it.copy(enabled = !it.enabled) else it }
+                                        val updated = when (newFilterKind) {
+                                            "EXT" -> captureConfig.copy(excludedExtensions = toggled)
+                                            "SUB" -> captureConfig.copy(excludedSubstrings = toggled)
+                                            else -> captureConfig.copy(excludedMimeTypes = toggled)
+                                        }
+                                        vm.updateCaptureFilterConfig(updated)
+                                    },
+                                    label = { Text(rule.pattern, fontFamily = MonoFontFamily, fontSize = 11.sp, maxLines = 1) }
+                                )
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { vm.resetCaptureFilterConfig() },
+                            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("capture_filter_reset_btn")
+                        ) {
+                            Text(s.captureFilterResetDefaults)
+                        }
+                    }
+                }
+            }
+
+            // VPN DNS Resolver (Section 5.14.C)
+            item {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = MaterialTheme.shapes.large,
+                    border = BorderStroke(1.dp, BorderSubtle),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(s.vpnDnsResolverLabel, style = MaterialTheme.typography.titleMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                OutlinedTextField(
+                                    value = dnsInput,
+                                    onValueChange = { dnsInput = it },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f).testTag("vpn_dns_resolver_input")
+                                )
+                            }
+                            Button(onClick = { vm.setVpnDnsResolver(dnsInput) }, modifier = Modifier.height(48.dp)) {
+                                Text(s.save)
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("1.1.1.1", "8.8.8.8", "9.9.9.9").forEach { preset ->
+                                FilterChip(
+                                    selected = vpnDnsResolver == preset,
+                                    onClick = { dnsInput = preset; vm.setVpnDnsResolver(preset) },
+                                    label = { Text(preset, fontFamily = MonoFontFamily) }
+                                )
+                            }
                         }
                     }
                 }

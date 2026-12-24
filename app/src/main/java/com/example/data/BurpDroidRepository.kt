@@ -1,5 +1,8 @@
 package com.example.data
 
+import com.example.common.CaptureClass
+import com.example.common.CaptureFilterConfig
+import com.example.common.CaptureFilterEngine
 import com.example.common.MatchReplaceRuleModel
 import com.example.common.MatchReplaceTarget
 import com.example.common.ScopeRuleModel
@@ -32,6 +35,8 @@ class BurpDroidRepository(
     val activeProjectId = prefs.activeProjectId
     val proxyConfig = prefs.proxyConfig
     val autoAnalyze = prefs.autoAnalyze
+    val captureFilterConfig = prefs.captureFilterConfig
+    val showAllCaptures = prefs.showAllCaptures
 
     val projects: Flow<List<ProjectEntity>> = db.projectDao().observeAll()
 
@@ -119,8 +124,50 @@ class BurpDroidRepository(
 
     private val recentHistorySignatures = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
-    suspend fun addHistory(entity: HttpHistoryEntity): Long =
-        db.historyDao().insert(entity.copy(projectId = activeProjectId.value))
+    suspend fun addHistory(entity: HttpHistoryEntity): Long {
+        val enriched = if (entity.captureClass == "UNKNOWN" && entity.captureReason.isBlank()) {
+            val result = CaptureFilterEngine.classify(
+                method = entity.method,
+                url = entity.url,
+                path = entity.path,
+                query = entity.query,
+                contentType = entity.contentType.ifBlank { entity.mimeType },
+                requestBody = entity.requestBody,
+                source = entity.source,
+                starred = entity.starred,
+                config = prefs.captureFilterConfig.value
+            )
+            entity.copy(
+                projectId = activeProjectId.value,
+                captureClass = result.captureClass.name,
+                captureReason = result.reason
+            )
+        } else {
+            entity.copy(projectId = activeProjectId.value)
+        }
+        return db.historyDao().insert(enriched)
+    }
+
+    suspend fun toggleHistoryStar(item: HttpHistoryEntity) {
+        val nextStarred = !item.starred
+        val result = CaptureFilterEngine.classify(
+            method = item.method,
+            url = item.url,
+            path = item.path,
+            query = item.query,
+            contentType = item.contentType.ifBlank { item.mimeType },
+            requestBody = item.requestBody,
+            source = item.source,
+            starred = nextStarred,
+            config = prefs.captureFilterConfig.value
+        )
+        db.historyDao().updateStarredAndClass(
+            id = item.id,
+            starred = nextStarred,
+            captureClass = result.captureClass.name,
+            captureReason = result.reason
+        )
+    }
 
     /**
      * Suppresses duplicate records when the same exchange is observed by both the
@@ -333,6 +380,9 @@ class BurpDroidRepository(
                         put("resourceCategory", h.resourceCategory)
                         put("mimeType", h.mimeType)
                         put("sourceApp", h.sourceApp)
+                        put("captureClass", h.captureClass)
+                        put("captureReason", h.captureReason)
+                        put("starred", h.starred)
                         put("timestamp", h.timestamp)
                     })
                 }
@@ -500,6 +550,9 @@ class BurpDroidRepository(
                     resourceCategory = o["resourceCategory"]?.jsonPrimitive?.contentOrNull ?: "OTHER",
                     mimeType = o["mimeType"]?.jsonPrimitive?.contentOrNull ?: "",
                     sourceApp = o["sourceApp"]?.jsonPrimitive?.contentOrNull ?: "",
+                    captureClass = o["captureClass"]?.jsonPrimitive?.contentOrNull ?: CaptureClass.UNKNOWN.name,
+                    captureReason = o["captureReason"]?.jsonPrimitive?.contentOrNull ?: "",
+                    starred = o["starred"]?.jsonPrimitive?.booleanOrNull ?: false,
                     timestamp = o["timestamp"]?.jsonPrimitive?.longOrNull ?: System.currentTimeMillis()
                 )
             )

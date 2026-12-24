@@ -42,6 +42,9 @@ interface HttpHistoryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(item: HttpHistoryEntity): Long
 
+    @Query("UPDATE http_history SET starred = :starred, captureClass = :captureClass, captureReason = :captureReason WHERE id = :id")
+    suspend fun updateStarredAndClass(id: Long, starred: Boolean, captureClass: String, captureReason: String)
+
     @Query("DELETE FROM http_history WHERE id = :id")
     suspend fun deleteById(id: Long)
 

@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.BurpDroidApplication
+import com.example.common.CaptureFilterConfig
 import com.example.common.InterceptAction
 import com.example.common.InterceptFilter
 import com.example.common.IntruderMode
@@ -28,6 +29,8 @@ import com.example.data.MatchReplaceRuleEntity
 import com.example.data.NoteEntity
 import com.example.data.ScopeRuleEntity
 import com.example.data.SessionPresetEntity
+import com.example.engine.AppSecurityInspector
+import com.example.engine.AppTrustAssessment
 import com.example.engine.CaHealthReport
 import com.example.engine.InstalledAppEntry
 import com.example.engine.LeafVerificationResult
@@ -37,6 +40,7 @@ import com.example.engine.PassiveAnalyzer
 import com.example.engine.PayloadProcessingRule
 import com.example.engine.QuettaExtensionArtifact
 import com.example.engine.QuettaExtensionGenerator
+import com.example.service.BurpDroidVpnService
 import com.example.service.ProxyForegroundService
 import com.example.ui.i18n.AppStrings
 import kotlinx.coroutines.Dispatchers
@@ -81,7 +85,8 @@ enum class ToolScreen {
     NOTES,
     API_WORKSPACE,
     SESSION_INSPECTOR,
-    WORKFLOWS
+    WORKFLOWS,
+    NETWORK_DIAGNOSTICS
 }
 
 data class NavEntry(
@@ -113,6 +118,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val darkAppTheme = container.preferences.darkAppTheme
     val syntaxLightTheme = container.preferences.syntaxLightTheme
     val selectedInterceptPackages = container.preferences.selectedInterceptPackages
+    val captureFilterConfig = container.preferences.captureFilterConfig
+    val showAllCaptures = container.preferences.showAllCaptures
+    val vpnCaptureAllApps = container.preferences.vpnCaptureAllApps
+    val vpnDnsResolver = container.preferences.vpnDnsResolver
+    val vpnStrictQuicDropRoute = container.preferences.vpnStrictQuicDropRoute
+    val diagnosticsSnapshot = container.diagnosticsBus.snapshot
 
     val history = repository.history.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val scopeRules = repository.scopeRules.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -252,6 +263,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _launchableApps = MutableStateFlow<List<InstalledAppEntry>>(emptyList())
     val launchableApps: StateFlow<List<InstalledAppEntry>> = _launchableApps.asStateFlow()
+
+    private val _appTrustAssessments = MutableStateFlow<Map<String, AppTrustAssessment>>(emptyMap())
+    val appTrustAssessments: StateFlow<Map<String, AppTrustAssessment>> = _appTrustAssessments.asStateFlow()
 
     private fun s(): AppStrings = AppStrings.forCode(languageCode.value)
 
@@ -394,8 +408,62 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun loadLaunchableApps() {
         viewModelScope.launch(Dispatchers.IO) {
-            _launchableApps.value = container.magiskRootManager.listLaunchableApps(app)
+            val apps = container.magiskRootManager.listLaunchableApps(app)
+            _launchableApps.value = apps
+            val map = HashMap<String, AppTrustAssessment>(apps.size)
+            apps.forEach { entry ->
+                map[entry.packageName] = AppSecurityInspector.assess(app, entry.packageName)
+            }
+            _appTrustAssessments.value = map
+            val conflict = BurpDroidVpnService.detectExternalVpnConflict(app)
+            if (container.diagnosticsBus.snapshot.value.tunnelState != com.example.engine.TunnelState.ACTIVE) {
+                container.diagnosticsBus.setVpnConflict(conflict != null, conflict.orEmpty())
+            }
+            container.diagnosticsBus.setPrivateDnsWarning(BurpDroidVpnService.isPrivateDnsActive(app))
         }
+    }
+
+    fun updateCaptureFilterConfig(config: CaptureFilterConfig) {
+        container.preferences.updateCaptureFilterConfig(config)
+    }
+
+    fun resetCaptureFilterConfig() {
+        container.preferences.resetCaptureFilterConfig()
+        showToast(s().captureFilterResetDefaults)
+    }
+
+    fun setShowAllCaptures(showAll: Boolean) {
+        container.preferences.setShowAllCaptures(showAll)
+    }
+
+    fun toggleHistoryStar(item: HttpHistoryEntity) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.toggleHistoryStar(item)
+        }
+    }
+
+    fun setVpnCaptureAllApps(enabled: Boolean) {
+        container.preferences.setVpnCaptureAllApps(enabled)
+    }
+
+    fun setVpnDnsResolver(resolver: String) {
+        container.preferences.setVpnDnsResolver(resolver)
+    }
+
+    fun setVpnStrictQuicDropRoute(enabled: Boolean) {
+        container.preferences.setVpnStrictQuicDropRoute(enabled)
+    }
+
+    fun startOrRebuildVpn() {
+        BurpDroidVpnService.startOrRebuild(app)
+    }
+
+    fun stopVpn() {
+        BurpDroidVpnService.stop(app)
+    }
+
+    fun clearDiagnostics() {
+        container.diagnosticsBus.clear()
     }
 
     fun toggleSelectedInterceptPackage(packageName: String, enabled: Boolean) {

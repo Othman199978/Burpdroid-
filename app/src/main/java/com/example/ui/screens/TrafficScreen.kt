@@ -34,6 +34,8 @@ import androidx.compose.material.icons.outlined.PauseCircle
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Radar
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
@@ -148,6 +150,7 @@ private fun HistoryTab(vm: MainViewModel) {
     val s = LocalAppStrings.current
     val history by vm.history.collectAsStateWithLifecycle()
     val filter by vm.historyFilter.collectAsStateWithLifecycle()
+    val showAllCaptures by vm.showAllCaptures.collectAsStateWithLifecycle()
     val selectedHistoryId by vm.selectedHistoryId.collectAsStateWithLifecycle()
     val syntaxLight by vm.syntaxLightTheme.collectAsStateWithLifecycle()
     var showAdvancedFilters by remember { mutableStateOf(false) }
@@ -171,45 +174,47 @@ private fun HistoryTab(vm: MainViewModel) {
         }
     }
 
-    val filtered = remember(history, filter) {
-        if (filter.showAllUnfiltered) {
-            history
-        } else {
-            history.filter { item ->
-                val q = filter.search.trim()
-                val qOk = q.isEmpty() ||
-                    item.host.contains(q, ignoreCase = true) ||
-                    item.url.contains(q, ignoreCase = true) ||
-                    item.requestBody.contains(q, ignoreCase = true) ||
-                    item.responseBody.contains(q, ignoreCase = true) ||
-                    item.sourceApp.contains(q, ignoreCase = true) ||
-                    item.statusCode.toString().contains(q)
-
-                val mOk = filter.selectedMethod == "ALL" ||
-                    item.method.equals(filter.selectedMethod, ignoreCase = true)
-
-                val sOk = !filter.inScopeOnly || item.inScope
-
-                val statusOk = when (filter.selectedStatusClass) {
-                    "2xx" -> item.statusCode in 200..299
-                    "3xx" -> item.statusCode in 300..399
-                    "4xx" -> item.statusCode in 400..499
-                    "5xx" -> item.statusCode >= 500
-                    else -> true
-                }
-
-                val cat = ResourceCategory.entries.firstOrNull { it.name == item.resourceCategory }
-                    ?: ResourceCategory.OTHER
-                val staticOk = !filter.hideStatic || !cat.isStaticOrBackground
-                val catOk = filter.selectedCategory == null || cat == filter.selectedCategory
-
-                val mimeQ = filter.mimeFilter.trim()
-                val mimeOk = mimeQ.isEmpty() ||
-                    item.mimeType.contains(mimeQ, ignoreCase = true) ||
-                    item.contentType.contains(mimeQ, ignoreCase = true)
-
-                qOk && mOk && sOk && statusOk && staticOk && catOk && mimeOk
+    val noiseCount = remember(history) { history.count { it.captureClass == "NOISE" } }
+    val filtered = remember(history, filter, showAllCaptures) {
+        val showUnfiltered = showAllCaptures || filter.showAllUnfiltered
+        history.filter { item ->
+            val smartOk = showUnfiltered || item.starred || item.captureClass != "NOISE"
+            if (showUnfiltered && filter.search.isBlank() && filter.selectedMethod == "ALL" && !filter.inScopeOnly && filter.selectedStatusClass == "ALL" && filter.selectedCategory == null && filter.mimeFilter.isBlank()) {
+                return@filter true
             }
+            val q = filter.search.trim()
+            val qOk = q.isEmpty() ||
+                item.host.contains(q, ignoreCase = true) ||
+                item.url.contains(q, ignoreCase = true) ||
+                item.requestBody.contains(q, ignoreCase = true) ||
+                item.responseBody.contains(q, ignoreCase = true) ||
+                item.sourceApp.contains(q, ignoreCase = true) ||
+                item.statusCode.toString().contains(q)
+
+            val mOk = filter.selectedMethod == "ALL" ||
+                item.method.equals(filter.selectedMethod, ignoreCase = true)
+
+            val sOk = !filter.inScopeOnly || item.inScope
+
+            val statusOk = when (filter.selectedStatusClass) {
+                "2xx" -> item.statusCode in 200..299
+                "3xx" -> item.statusCode in 300..399
+                "4xx" -> item.statusCode in 400..499
+                "5xx" -> item.statusCode >= 500
+                else -> true
+            }
+
+            val cat = ResourceCategory.entries.firstOrNull { it.name == item.resourceCategory }
+                ?: ResourceCategory.OTHER
+            val staticOk = showUnfiltered || !filter.hideStatic || !cat.isStaticOrBackground
+            val catOk = filter.selectedCategory == null || cat == filter.selectedCategory
+
+            val mimeQ = filter.mimeFilter.trim()
+            val mimeOk = mimeQ.isEmpty() ||
+                item.mimeType.contains(mimeQ, ignoreCase = true) ||
+                item.contentType.contains(mimeQ, ignoreCase = true)
+
+            smartOk && qOk && mOk && sOk && statusOk && staticOk && catOk && mimeOk
         }
     }
 
@@ -266,6 +271,50 @@ private fun HistoryTab(vm: MainViewModel) {
 
             Spacer(modifier = Modifier.height(6.dp))
 
+            // Main Captures vs All Captures tabs (Section 5.13)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilterChip(
+                    selected = !showAllCaptures && !filter.showAllUnfiltered,
+                    onClick = {
+                        vm.setShowAllCaptures(false)
+                        vm.updateHistoryFilter { it.copy(showAllUnfiltered = false) }
+                    },
+                    label = { Text("${s.tabMainCaptures} (${history.size - noiseCount})", maxLines = 1) },
+                    modifier = Modifier.testTag("history_tab_main_captures")
+                )
+                FilterChip(
+                    selected = showAllCaptures || filter.showAllUnfiltered,
+                    onClick = {
+                        vm.setShowAllCaptures(true)
+                        vm.updateHistoryFilter { it.copy(showAllUnfiltered = true, hideStatic = false) }
+                    },
+                    label = { Text("${s.tabAllCaptures} (${history.size})", maxLines = 1) },
+                    modifier = Modifier.testTag("history_tab_all_captures")
+                )
+                FilterChip(
+                    selected = showAllCaptures || filter.showAllUnfiltered,
+                    onClick = {
+                        val next = !(showAllCaptures || filter.showAllUnfiltered)
+                        vm.setShowAllCaptures(next)
+                        vm.updateHistoryFilter {
+                            it.copy(
+                                showAllUnfiltered = next,
+                                hideStatic = if (next) false else it.hideStatic
+                            )
+                        }
+                    },
+                    label = { Text(s.showAllCapturesToggle, maxLines = 1) },
+                    modifier = Modifier.testTag("history_filter_show_all")
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+
             // Primary scrollable filter bar
             Row(
                 modifier = Modifier
@@ -274,19 +323,6 @@ private fun HistoryTab(vm: MainViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                FilterChip(
-                    selected = filter.showAllUnfiltered,
-                    onClick = {
-                        vm.updateHistoryFilter {
-                            it.copy(
-                                showAllUnfiltered = !it.showAllUnfiltered,
-                                hideStatic = if (!it.showAllUnfiltered) false else it.hideStatic
-                            )
-                        }
-                    },
-                    label = { Text(s.showAllChip, maxLines = 1) },
-                    modifier = Modifier.testTag("history_filter_show_all")
-                )
                 FilterChip(
                     selected = filter.hideStatic && !filter.showAllUnfiltered,
                     onClick = {
@@ -462,6 +498,9 @@ private fun HistoryTab(vm: MainViewModel) {
                                 ) {
                                     if (item.inScope) PillTag(s.inScopeBadge, EmeraldOk)
                                     if (item.sourceApp.isNotBlank()) PillTag(item.sourceApp, BurpOrange)
+                                    if (item.captureClass == "NOISE") {
+                                        PillTag(if (s.isRtl) "ضوضاء" else "NOISE", AmberWarn)
+                                    }
                                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                         Text(
                                             text = buildString {
@@ -473,6 +512,26 @@ private fun HistoryTab(vm: MainViewModel) {
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
+                                    IconButton(
+                                        onClick = { vm.toggleHistoryStar(item) },
+                                        modifier = Modifier.testTag("history_star_${item.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = if (item.starred) Icons.Outlined.Star else Icons.Outlined.StarBorder,
+                                            contentDescription = if (item.starred) s.unstarRequest else s.starRequest,
+                                            tint = if (item.starred) BurpOrange else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                                if (item.captureClass == "NOISE" && item.captureReason.isNotBlank()) {
+                                    Text(
+                                        text = "${s.captureReasonPrefix} ${item.captureReason}",
+                                        fontSize = 9.sp,
+                                        color = AmberWarn,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
                         }
@@ -632,7 +691,13 @@ private fun InterceptTab(vm: MainViewModel) {
     val enabled by vm.interceptEnabled.collectAsStateWithLifecycle()
     val filter by vm.interceptFilter.collectAsStateWithLifecycle()
     val queue by vm.interceptQueue.collectAsStateWithLifecycle()
+    val showAllCaptures by vm.showAllCaptures.collectAsStateWithLifecycle()
     val syntaxLight by vm.syntaxLightTheme.collectAsStateWithLifecycle()
+
+    val visibleQueue = remember(queue, showAllCaptures) {
+        if (showAllCaptures) queue
+        else queue.filter { it.matchedExplicitRule || it.captureClass != com.example.common.CaptureClass.NOISE }
+    }
 
     val savedPos = remember { vm.getScrollPosition("intercept_tab") }
     val listState = rememberLazyListState(savedPos.first, savedPos.second)
@@ -729,7 +794,35 @@ private fun InterceptTab(vm: MainViewModel) {
             }
         }
 
-        if (queue.isEmpty()) {
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilterChip(
+                    selected = !showAllCaptures,
+                    onClick = { vm.setShowAllCaptures(false) },
+                    label = { Text("${s.tabMainCaptures} (${queue.count { it.matchedExplicitRule || it.captureClass != com.example.common.CaptureClass.NOISE }})", maxLines = 1) },
+                    modifier = Modifier.testTag("intercept_tab_main_captures")
+                )
+                FilterChip(
+                    selected = showAllCaptures,
+                    onClick = { vm.setShowAllCaptures(true) },
+                    label = { Text("${s.tabAllCaptures} (${queue.size})", maxLines = 1) },
+                    modifier = Modifier.testTag("intercept_tab_all_captures")
+                )
+                FilterChip(
+                    selected = showAllCaptures,
+                    onClick = { vm.setShowAllCaptures(!showAllCaptures) },
+                    label = { Text(s.showAllCapturesToggle, maxLines = 1) }
+                )
+            }
+        }
+
+        if (visibleQueue.isEmpty()) {
             item {
                 EmptyStateCard(
                     icon = Icons.Outlined.PauseCircle,
@@ -753,7 +846,7 @@ private fun InterceptTab(vm: MainViewModel) {
                     }
                 }
             }
-            items(queue, key = { it.id }) { msg ->
+            items(visibleQueue, key = { it.id }) { msg ->
                 InterceptMessageCard(
                     msg = msg,
                     lightTheme = syntaxLight,

@@ -164,7 +164,12 @@ class HttpReplayEngine(
                         contentLength = rawBytes.size,
                         durationMs = elapsedMs,
                         inScope = true,
-                        source = source
+                        source = source,
+                        resourceCategory = com.example.common.ResourceClassifier.classify(trimmedUrl, uri?.rawPath.orEmpty(), resp.header("Content-Type").orEmpty(), headersText).name,
+                        mimeType = com.example.common.ResourceClassifier.shortMime(resp.header("Content-Type").orEmpty()),
+                        sourceApp = "BurpDroid",
+                        captureClass = com.example.common.CaptureClass.MEANINGFUL.name,
+                        captureReason = "Active tool source ($source)"
                     )
                     val id = repository.addHistory(entity)
                     if (repository.autoAnalyze.value) {

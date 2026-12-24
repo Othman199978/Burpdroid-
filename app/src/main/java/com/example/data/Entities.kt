@@ -37,6 +37,9 @@ data class HttpHistoryEntity(
     val resourceCategory: String = "OTHER", // ResourceCategory.name
     val mimeType: String = "",
     val sourceApp: String = "",
+    val captureClass: String = "UNKNOWN", // CaptureClass.name: MEANINGFUL, NOISE, UNKNOWN
+    val captureReason: String = "",
+    val starred: Boolean = false,
     val notes: String = "",
     val timestamp: Long = System.currentTimeMillis()
 )

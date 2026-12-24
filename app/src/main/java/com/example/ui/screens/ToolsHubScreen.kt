@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.ImportExport
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.automirrored.outlined.ManageSearch
+import androidx.compose.material.icons.outlined.NetworkCheck
 import androidx.compose.material.icons.outlined.NoteAlt
 import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
@@ -106,6 +107,7 @@ fun ToolsRouterScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
             ToolScreen.API_WORKSPACE -> ApiWorkspaceToolScreen(vm, back)
             ToolScreen.SESSION_INSPECTOR -> SessionInspectorToolScreen(vm, back)
             ToolScreen.WORKFLOWS -> WorkflowsToolScreen(vm, back)
+            ToolScreen.NETWORK_DIAGNOSTICS -> NetworkDiagnosticsScreen(vm, back)
         }
     }
 }
@@ -153,6 +155,7 @@ private fun ToolsHubGrid(vm: MainViewModel) {
         ToolEntry(ToolScreen.SEQUENCER, s.toolSequencerTitle, s.toolSequencerSub, Icons.Outlined.Analytics, AmberWarn),
         ToolEntry(ToolScreen.API_WORKSPACE, s.toolApiWorkspaceTitle, s.toolApiWorkspaceSub, Icons.Outlined.Api, CyberCyan),
         ToolEntry(ToolScreen.SESSION_INSPECTOR, s.toolSessionInspectorTitle, s.toolSessionInspectorSub, Icons.Outlined.VerifiedUser, EmeraldOk),
+        ToolEntry(ToolScreen.NETWORK_DIAGNOSTICS, s.networkDiagnosticsTitle, s.networkDiagnosticsSub, Icons.Outlined.NetworkCheck, CyberCyan),
         ToolEntry(ToolScreen.LOGGER, s.toolLoggerTitle, s.toolLoggerSub, Icons.AutoMirrored.Outlined.ReceiptLong, BurpOrange)
     )
     val workflowTools = listOf(

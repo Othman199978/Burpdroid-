@@ -45,7 +45,8 @@ data class InstalledAppEntry(
     val label: String,
     val uid: Int,
     val icon: Drawable? = null,
-    val isBrowserLike: Boolean = false
+    val isBrowserLike: Boolean = false,
+    val isSystemApp: Boolean = false
 )
 
 data class RedirectedAppRule(
@@ -276,11 +277,13 @@ class MagiskRootManager(
         return resolved.mapNotNull { info ->
             val pkg = info.activityInfo?.packageName ?: return@mapNotNull null
             if (pkg == context.packageName || !seen.add(pkg)) return@mapNotNull null
-            val uid = try {
-                pm.getApplicationInfo(pkg, 0).uid
+            val appInfo = try {
+                pm.getApplicationInfo(pkg, 0)
             } catch (_: Exception) {
                 return@mapNotNull null
             }
+            val uid = appInfo.uid
+            val isSys = (appInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
             val label = try {
                 info.loadLabel(pm).toString()
             } catch (_: Exception) {
@@ -300,7 +303,8 @@ class MagiskRootManager(
                 label = label,
                 uid = uid,
                 icon = icon,
-                isBrowserLike = isBrowser
+                isBrowserLike = isBrowser,
+                isSystemApp = isSys
             )
         }.sortedWith(compareByDescending<InstalledAppEntry> { it.isBrowserLike }.thenBy { it.label.lowercase() })
     }
@@ -397,6 +401,15 @@ class MagiskRootManager(
                 append("iptables -t nat -A $NAT_CHAIN -p tcp -m owner --uid-owner ${app.uid} ! -d 127.0.0.1 --dport 80 -j REDIRECT --to-ports $proxyPort")
                 append(" && ")
                 append("iptables -t nat -A $NAT_CHAIN -p tcp -m owner --uid-owner ${app.uid} ! -d 127.0.0.1 --dport 443 -j REDIRECT --to-ports $proxyPort")
+            }
+            // Isolated filter chain to reject UDP/443 (QUIC / HTTP3) for selected UIDs so browsers fall back to TCP
+            append(" && ")
+            append("(iptables -t filter -N $FILTER_CHAIN 2>/dev/null || true)")
+            append(" && ")
+            append("(iptables -t filter -C OUTPUT -j $FILTER_CHAIN 2>/dev/null || iptables -t filter -I OUTPUT 1 -j $FILTER_CHAIN)")
+            chosen.forEach { app ->
+                append(" && ")
+                append("iptables -t filter -A $FILTER_CHAIN -p udp -m owner --uid-owner ${app.uid} --dport 443 -j REJECT --reject-with icmp-port-unreachable")
             }
         }
         val res = runSuCommand(applyScript, suBinary = activeSuBinary(), timeoutSec = 20)
@@ -699,6 +712,7 @@ class MagiskRootManager(
 
     companion object {
         const val NAT_CHAIN = "BURPDROID_NAT"
+        const val FILTER_CHAIN = "BURPDROID_FILTER"
 
         private val KNOWN_SU_PATHS = listOf(
             "/system/bin/su",
@@ -710,7 +724,8 @@ class MagiskRootManager(
 
         private val BROWSER_KEYWORDS = listOf(
             "chrome", "quetta", "firefox", "fennec", "opera", "brave", "edge",
-            "duckduckgo", "samsung.android.app.sbrowser", "vivaldi", "kiwi", "bromite", "cromite", "browser"
+            "duckduckgo", "samsung.android.app.sbrowser", "vivaldi", "kiwi",
+            "bromite", "cromite", "browser", "1dm", "idm", "mark.via", "yandex", "soul"
         )
 
         private val HOST_REGEX = Regex(
@@ -796,6 +811,9 @@ class MagiskRootManager(
             append("while iptables -t nat -D OUTPUT -j $NAT_CHAIN 2>/dev/null; do :; done; ")
             append("iptables -t nat -F $NAT_CHAIN 2>/dev/null || true; ")
             append("iptables -t nat -X $NAT_CHAIN 2>/dev/null || true; ")
+            append("while iptables -t filter -D OUTPUT -j $FILTER_CHAIN 2>/dev/null; do :; done; ")
+            append("iptables -t filter -F $FILTER_CHAIN 2>/dev/null || true; ")
+            append("iptables -t filter -X $FILTER_CHAIN 2>/dev/null || true; ")
             append("true")
         }
 
@@ -869,6 +887,9 @@ fi
 while iptables -t nat -D OUTPUT -j $NAT_CHAIN 2>/dev/null; do :; done
 iptables -t nat -F $NAT_CHAIN 2>/dev/null || true
 iptables -t nat -X $NAT_CHAIN 2>/dev/null || true
+while iptables -t filter -D OUTPUT -j $FILTER_CHAIN 2>/dev/null; do :; done
+iptables -t filter -F $FILTER_CHAIN 2>/dev/null || true
+iptables -t filter -X $FILTER_CHAIN 2>/dev/null || true
 """.trimIndent() + "\n"
 
             val updateBinary = """

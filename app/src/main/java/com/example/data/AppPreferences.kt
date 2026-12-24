@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import com.example.common.CaptureFilterConfig
 import com.example.common.ProxyConfig
 import com.example.common.UpstreamProxyType
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,6 +47,23 @@ class AppPreferences(context: Context) {
 
     private val _interceptEnabledPersisted = MutableStateFlow(prefs.getBoolean(KEY_INTERCEPT_ENABLED, false))
     val interceptEnabledPersisted: StateFlow<Boolean> = _interceptEnabledPersisted.asStateFlow()
+
+    private val _captureFilterConfig = MutableStateFlow(
+        CaptureFilterConfig.fromJson(prefs.getString(KEY_CAPTURE_FILTER_JSON, null))
+    )
+    val captureFilterConfig: StateFlow<CaptureFilterConfig> = _captureFilterConfig.asStateFlow()
+
+    private val _showAllCaptures = MutableStateFlow(prefs.getBoolean(KEY_SHOW_ALL_CAPTURES, false))
+    val showAllCaptures: StateFlow<Boolean> = _showAllCaptures.asStateFlow()
+
+    private val _vpnCaptureAllApps = MutableStateFlow(prefs.getBoolean(KEY_VPN_CAPTURE_ALL, false))
+    val vpnCaptureAllApps: StateFlow<Boolean> = _vpnCaptureAllApps.asStateFlow()
+
+    private val _vpnDnsResolver = MutableStateFlow(prefs.getString(KEY_VPN_DNS_RESOLVER, "1.1.1.1") ?: "1.1.1.1")
+    val vpnDnsResolver: StateFlow<String> = _vpnDnsResolver.asStateFlow()
+
+    private val _vpnStrictQuicDropRoute = MutableStateFlow(prefs.getBoolean(KEY_VPN_STRICT_QUIC_ROUTE, false))
+    val vpnStrictQuicDropRoute: StateFlow<Boolean> = _vpnStrictQuicDropRoute.asStateFlow()
 
     private fun loadInitialLanguage(): String {
         val saved = prefs.getString(KEY_LANGUAGE, null)
@@ -154,6 +172,34 @@ class AppPreferences(context: Context) {
         setSelectedInterceptPackages(updated)
     }
 
+    fun updateCaptureFilterConfig(config: CaptureFilterConfig) {
+        prefs.edit().putString(KEY_CAPTURE_FILTER_JSON, CaptureFilterConfig.toJson(config)).apply()
+        _captureFilterConfig.value = config
+    }
+
+    fun resetCaptureFilterConfig() = updateCaptureFilterConfig(CaptureFilterConfig.defaults())
+
+    fun setShowAllCaptures(showAll: Boolean) {
+        prefs.edit().putBoolean(KEY_SHOW_ALL_CAPTURES, showAll).apply()
+        _showAllCaptures.value = showAll
+    }
+
+    fun setVpnCaptureAllApps(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_VPN_CAPTURE_ALL, enabled).apply()
+        _vpnCaptureAllApps.value = enabled
+    }
+
+    fun setVpnDnsResolver(resolver: String) {
+        val clean = resolver.trim().ifBlank { "1.1.1.1" }
+        prefs.edit().putString(KEY_VPN_DNS_RESOLVER, clean).apply()
+        _vpnDnsResolver.value = clean
+    }
+
+    fun setVpnStrictQuicDropRoute(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_VPN_STRICT_QUIC_ROUTE, enabled).apply()
+        _vpnStrictQuicDropRoute.value = enabled
+    }
+
     // --- Network modification tracking (for crash/force-stop safe restoration) ---
     fun getAppliedSystemProxy(): String = prefs.getString(KEY_APPLIED_SYS_PROXY, "") ?: ""
 
@@ -227,5 +273,10 @@ class AppPreferences(context: Context) {
         private const val KEY_ACTIVE_REDIRECT_SPECS = "active_redirect_specs"
         private const val KEY_TEMP_CA_INSTALLED = "temp_ca_installed"
         private const val KEY_TEMP_CA_HASH = "temp_ca_hash"
+        private const val KEY_CAPTURE_FILTER_JSON = "capture_filter_json"
+        private const val KEY_SHOW_ALL_CAPTURES = "show_all_captures"
+        private const val KEY_VPN_CAPTURE_ALL = "vpn_capture_all"
+        private const val KEY_VPN_DNS_RESOLVER = "vpn_dns_resolver"
+        private const val KEY_VPN_STRICT_QUIC_ROUTE = "vpn_strict_quic_route"
     }
 }

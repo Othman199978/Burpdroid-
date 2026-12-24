@@ -49,6 +49,20 @@
                 android:value="Local HTTP/HTTPS debugging proxy server running on loopback (127.0.0.1) for authorized QA and security testing." />
         </service>
 
+        <service
+            android:name=".service.BurpDroidVpnService"
+            android:enabled="true"
+            android:exported="false"
+            android:permission="android.permission.BIND_VPN_SERVICE"
+            android:foregroundServiceType="specialUse">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Authorized per-app HTTP/HTTPS debugging VPN tunnel with DNS forwarding and QUIC fallback." />
+        </service>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

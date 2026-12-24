@@ -19,7 +19,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AuditLogEntity::class,
         NoteEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class BurpDroidDatabase : RoomDatabase() {
@@ -71,6 +71,15 @@ abstract class BurpDroidDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE http_history ADD COLUMN captureClass TEXT NOT NULL DEFAULT 'UNKNOWN'")
+                db.execSQL("ALTER TABLE http_history ADD COLUMN captureReason TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE http_history ADD COLUMN starred INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("CREATE INDEX IF NOT EXISTS idx_history_project_class ON http_history(projectId, captureClass)")
+            }
+        }
+
         @Volatile
         private var instance: BurpDroidDatabase? = null
 
@@ -81,7 +90,7 @@ abstract class BurpDroidDatabase : RoomDatabase() {
                     BurpDroidDatabase::class.java,
                     "burpdroid.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { instance = it }
             }

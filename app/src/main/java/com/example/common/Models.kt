@@ -93,6 +93,9 @@ data class InterceptedMessage(
     val bodyText: String,
     val sourceApp: String = "",
     val resourceCategory: ResourceCategory = ResourceCategory.OTHER,
+    val captureClass: CaptureClass = CaptureClass.UNKNOWN,
+    val captureReason: String = "",
+    val matchedExplicitRule: Boolean = false,
     val timestamp: Long = System.currentTimeMillis()
 )
 

@@ -11,6 +11,7 @@ import com.example.engine.InterceptManager
 import com.example.engine.IntruderEngine
 import com.example.engine.MagiskRootManager
 import com.example.engine.MatchReplaceEngine
+import com.example.engine.NetworkDiagnosticsBus
 import com.example.engine.PluginManager
 import com.example.engine.ProxyServer
 import java.io.File
@@ -26,6 +27,7 @@ class AppContainer(context: Context) {
     val database = BurpDroidDatabase.getInstance(appContext)
     val repository = BurpDroidRepository(database, preferences)
 
+    val diagnosticsBus = NetworkDiagnosticsBus()
     val certificateAuthority = CertificateAuthority(File(appContext.filesDir, "certs"))
     val interceptManager = InterceptManager(
         initialEnabled = false,
@@ -48,7 +50,8 @@ class AppContainer(context: Context) {
         pluginManager = pluginManager,
         sourceAppResolver = { clientPort ->
             magiskRootManager.resolveSourceAppForPort(appContext, clientPort)
-        }
+        },
+        diagnosticsBus = diagnosticsBus
     )
 
     val replayEngine = HttpReplayEngine(repository)

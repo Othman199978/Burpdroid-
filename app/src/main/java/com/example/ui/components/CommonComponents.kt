@@ -87,8 +87,12 @@ fun MethodBadge(method: String, modifier: Modifier = Modifier) {
     val (bg, fg) = when (method.uppercase()) {
         "GET" -> CyberCyanDark to CyberCyan
         "POST" -> EmeraldDark to EmeraldOk
-        "PUT", "PATCH" -> AmberDark to AmberWarn
+        "PUT" -> AmberDark to AmberWarn
+        "PATCH" -> Color(0xFF312E81) to Color(0xFFA5B4FC)
         "DELETE" -> CoralDark to CoralRed
+        "HEAD" -> Color(0xFF1E3A5F) to Color(0xFF93C5FD)
+        "OPTIONS" -> Color(0xFF3B1F4A) to Color(0xFFD8B4FE)
+        "CONNECT" -> BurpOrangeDark to BurpOrange
         else -> SurfaceElevated to TextSecondary
     }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {

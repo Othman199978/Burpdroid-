@@ -1,5 +1,7 @@
 package com.example.engine
 
+import com.example.common.CaptureClass
+import com.example.common.CaptureFilterEngine
 import com.example.common.HttpDirection
 import com.example.common.HttpFormatters
 import com.example.common.InterceptAction
@@ -69,7 +71,8 @@ class ProxyServer(
     private val interceptManager: InterceptManager,
     private val matchReplaceEngine: MatchReplaceEngine,
     private val pluginManager: PluginManager,
-    private val sourceAppResolver: (Int) -> String = { "" }
+    private val sourceAppResolver: (Int) -> String = { "" },
+    private val diagnosticsBus: NetworkDiagnosticsBus? = null
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var serverJob: Job? = null
@@ -183,26 +186,36 @@ class ProxyServer(
             clientOut.write("HTTP/1.1 200 Connection Established\r\n\r\n".toByteArray(Charsets.US_ASCII))
             clientOut.flush()
 
-            // Dynamically terminate TLS with per-host BouncyCastle leaf certificate
-            val sslCtx = certificateAuthority.getSslContextForHost(host)
-            val tlsSocket = sslCtx.socketFactory.createSocket(client, host, port, true) as SSLSocket
-            tlsSocket.useClientMode = false
-            tlsSocket.startHandshake()
-
             val clientPort = client.port
             val resolvedApp = runCatching { sourceAppResolver(clientPort) }.getOrDefault("")
-            handleHttpConversation(
-                clientIn = BufferedInputStream(tlsSocket.getInputStream()),
-                clientOut = tlsSocket.getOutputStream(),
-                isHttps = true,
-                defaultHost = host,
-                defaultPort = port,
-                config = config,
-                preReadFirstLine = null,
-                isLoopbackClient = client.inetAddress?.isLoopbackAddress == true,
-                sourceApp = resolvedApp
-            )
-            tlsSocket.close()
+            // Dynamically terminate TLS with per-host BouncyCastle leaf certificate
+            try {
+                val sslCtx = certificateAuthority.getSslContextForHost(host)
+                val tlsSocket = sslCtx.socketFactory.createSocket(client, host, port, true) as SSLSocket
+                tlsSocket.useClientMode = false
+                tlsSocket.startHandshake()
+                diagnosticsBus?.recordTlsResult(host = host, success = true, appPackage = resolvedApp)
+                handleHttpConversation(
+                    clientIn = BufferedInputStream(tlsSocket.getInputStream()),
+                    clientOut = tlsSocket.getOutputStream(),
+                    isHttps = true,
+                    defaultHost = host,
+                    defaultPort = port,
+                    config = config,
+                    preReadFirstLine = null,
+                    isLoopbackClient = client.inetAddress?.isLoopbackAddress == true,
+                    sourceApp = resolvedApp
+                )
+                tlsSocket.close()
+            } catch (e: Exception) {
+                diagnosticsBus?.recordTlsResult(
+                    host = host,
+                    success = false,
+                    reason = e.message ?: e.javaClass.simpleName,
+                    appPackage = resolvedApp
+                )
+                throw e
+            }
         } else {
             val clientPort = client.port
             val resolvedApp = runCatching { sourceAppResolver(clientPort) }.getOrDefault("")
@@ -317,6 +330,15 @@ class ProxyServer(
             // Intercept Pause (Request)
             var reqEditedByIntercept = false
             val reqCategory = ResourceClassifier.classify(fullUrl, path, reqContentType, reqHeadersText)
+            val reqCapture = CaptureFilterEngine.classify(
+                method = method,
+                url = fullUrl,
+                path = path,
+                contentType = reqContentType,
+                requestBody = reqBodyText,
+                source = "PROXY",
+                config = repository.captureFilterConfig.value
+            )
             if (interceptManager.shouldIntercept(HttpDirection.REQUEST, fullUrl, method, reqContentType, inScope)) {
                 val decision = interceptManager.pauseForReview(
                     InterceptedMessage(
@@ -326,7 +348,10 @@ class ProxyServer(
                         headersText = reqHeadersText,
                         bodyText = reqBodyText,
                         sourceApp = sourceApp.ifBlank { "Proxy" },
-                        resourceCategory = reqCategory
+                        resourceCategory = reqCategory,
+                        captureClass = reqCapture.captureClass,
+                        captureReason = reqCapture.reason,
+                        matchedExplicitRule = interceptManager.hasExplicitFilterMatch()
                     )
                 )
                 if (decision.action == InterceptAction.DROP) {
@@ -454,6 +479,16 @@ class ProxyServer(
 
                 // Intercept Pause (Response)
                 val finalCategory = ResourceClassifier.classify(fullUrl, path, respContentType, reqHeadersText)
+                val finalCapture = CaptureFilterEngine.classify(
+                    method = method,
+                    url = fullUrl,
+                    path = path.substringBefore('?'),
+                    query = path.substringAfter('?', ""),
+                    contentType = respContentType,
+                    requestBody = reqBodyText,
+                    source = "PROXY",
+                    config = repository.captureFilterConfig.value
+                )
                 if (interceptManager.shouldIntercept(HttpDirection.RESPONSE, fullUrl, method, respContentType, inScope)) {
                     val decision = interceptManager.pauseForReview(
                         InterceptedMessage(
@@ -465,7 +500,10 @@ class ProxyServer(
                             headersText = respHeadersText,
                             bodyText = respBodyTextForLog,
                             sourceApp = sourceApp.ifBlank { "Proxy" },
-                            resourceCategory = finalCategory
+                            resourceCategory = finalCategory,
+                            captureClass = finalCapture.captureClass,
+                            captureReason = finalCapture.reason,
+                            matchedExplicitRule = interceptManager.hasExplicitFilterMatch()
                         )
                     )
                     if (decision.action == InterceptAction.DROP) break
@@ -527,10 +565,13 @@ class ProxyServer(
                     source = "PROXY",
                     resourceCategory = finalCategory.name,
                     mimeType = finalMime,
-                    sourceApp = finalSourceApp
+                    sourceApp = finalSourceApp,
+                    captureClass = finalCapture.captureClass.name,
+                    captureReason = finalCapture.reason
                 )
                 repository.recordHistorySignature(method, fullUrl, statusCode)
                 val histId = repository.addHistory(entity)
+                diagnosticsBus?.recordCapturedRequest(finalSourceApp)
                 if (repository.autoAnalyze.value) {
                     val findings = PassiveAnalyzer.analyze(entity.copy(id = histId))
                     repository.replaceFindingsForHistory(histId, findings)
@@ -625,6 +666,16 @@ class ProxyServer(
                     val inScope = ScopeEngine.evaluate(rawUrl, repository.currentScopeModels()).isInScope
                     val extCategory = ResourceClassifier.classify(rawUrl, path, contentType, reqHeaders)
                     val extMime = ResourceClassifier.shortMime(contentType)
+                    val extCapture = CaptureFilterEngine.classify(
+                        method = reqMethod,
+                        url = rawUrl,
+                        path = path,
+                        query = query,
+                        contentType = contentType,
+                        requestBody = reqBody,
+                        source = source,
+                        config = repository.captureFilterConfig.value
+                    )
                     val entity = HttpHistoryEntity(
                         method = reqMethod,
                         scheme = scheme,
@@ -647,9 +698,12 @@ class ProxyServer(
                         source = source,
                         resourceCategory = extCategory.name,
                         mimeType = extMime,
-                        sourceApp = if (source == "QUETTA_EXT") "Quetta Ext" else source
+                        sourceApp = if (source == "QUETTA_EXT") "Quetta Ext" else source,
+                        captureClass = extCapture.captureClass.name,
+                        captureReason = extCapture.reason
                     )
                     val histId = repository.addHistoryIfNotDuplicate(entity)
+                    if (histId > 0) diagnosticsBus?.recordCapturedRequest(entity.sourceApp)
                     if (histId > 0 && repository.autoAnalyze.value) {
                         val findings = PassiveAnalyzer.analyze(entity.copy(id = histId))
                         repository.replaceFindingsForHistory(histId, findings)

@@ -89,7 +89,10 @@ private data class UnifiedLogRow(
     val level: String,
     val title: String,
     val detail: String,
-    val timestamp: Long
+    val timestamp: Long,
+    val method: String = "",
+    val isNoise: Boolean = false,
+    val noiseReason: String = ""
 )
 
 @Composable
@@ -100,6 +103,7 @@ fun LoggerToolScreen(vm: MainViewModel, onBack: () -> Unit) {
     val history by vm.history.collectAsStateWithLifecycle()
     val wsFrames by vm.wsFrames.collectAsStateWithLifecycle()
     val auditLogs by vm.auditLogs.collectAsStateWithLifecycle()
+    val showAllCaptures by vm.showAllCaptures.collectAsStateWithLifecycle()
 
     var paused by remember { mutableStateOf(false) }
     var sourceFilter by remember { mutableStateOf("ALL") }
@@ -109,7 +113,19 @@ fun LoggerToolScreen(vm: MainViewModel, onBack: () -> Unit) {
     val liveEvents = remember(history, wsFrames, auditLogs) {
         buildList {
             history.take(150).forEach { h ->
-                add(UnifiedLogRow("h_${h.id}", "HTTP", h.statusCode.toString(), "${h.method} ${h.url}", "${h.durationMs}ms · ${h.contentLength}B · ${h.source}", h.timestamp))
+                add(
+                    UnifiedLogRow(
+                        id = "h_${h.id}",
+                        source = "HTTP",
+                        level = h.statusCode.toString(),
+                        title = "${h.host}${h.path}",
+                        detail = "${h.durationMs}ms · ${h.contentLength}B · ${h.sourceApp.ifBlank { h.source }}",
+                        timestamp = h.timestamp,
+                        method = h.method,
+                        isNoise = !h.starred && h.captureClass == "NOISE",
+                        noiseReason = h.captureReason
+                    )
+                )
             }
             wsFrames.take(100).forEach { w ->
                 add(UnifiedLogRow("w_${w.id}", "WS", w.opcodeName, "${w.direction} ${w.url}", "${w.lengthBytes}B · ${w.payloadPreview.take(80)}", w.timestamp))
@@ -121,11 +137,12 @@ fun LoggerToolScreen(vm: MainViewModel, onBack: () -> Unit) {
     }
 
     val activeEvents = if (paused) frozenSnapshot else liveEvents
-    val filtered = remember(activeEvents, sourceFilter, query) {
+    val filtered = remember(activeEvents, sourceFilter, query, showAllCaptures) {
         activeEvents.filter { ev ->
+            val capOk = showAllCaptures || !ev.isNoise
             val srcOk = sourceFilter == "ALL" || ev.source == sourceFilter
-            val qOk = query.isBlank() || ev.title.contains(query, true) || ev.detail.contains(query, true) || ev.level.contains(query, true)
-            srcOk && qOk
+            val qOk = query.isBlank() || ev.title.contains(query, true) || ev.detail.contains(query, true) || ev.level.contains(query, true) || ev.method.contains(query, true)
+            capOk && srcOk && qOk
         }
     }
 
@@ -157,6 +174,29 @@ fun LoggerToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth().testTag("logger_search_input")
                 )
                 Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FilterChip(
+                        selected = !showAllCaptures,
+                        onClick = { vm.setShowAllCaptures(false) },
+                        label = { Text("${s.tabMainCaptures} (${activeEvents.count { !it.isNoise }})", maxLines = 1) },
+                        modifier = Modifier.testTag("logger_tab_main_captures")
+                    )
+                    FilterChip(
+                        selected = showAllCaptures,
+                        onClick = { vm.setShowAllCaptures(true) },
+                        label = { Text("${s.tabAllCaptures} (${activeEvents.size})", maxLines = 1) },
+                        modifier = Modifier.testTag("logger_tab_all_captures")
+                    )
+                    FilterChip(
+                        selected = showAllCaptures,
+                        onClick = { vm.setShowAllCaptures(!showAllCaptures) },
+                        label = { Text(s.showAllCapturesToggle, maxLines = 1) }
+                    )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -198,13 +238,22 @@ fun LoggerToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.horizontalScroll(rememberScrollState())
+                            ) {
+                                if (ev.method.isNotBlank()) MethodBadge(ev.method)
                                 PillTag(ev.source, accent)
                                 PillTag(ev.level, if (ev.level == "BLOCKED" || ev.level.startsWith("5")) CoralRed else AmberWarn)
+                                if (ev.isNoise) PillTag(if (s.isRtl) "ضوضاء" else "NOISE", AmberWarn)
                             }
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                 Text(ev.title, fontFamily = MonoFontFamily, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(ev.detail, fontFamily = MonoFontFamily, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                            if (ev.isNoise && ev.noiseReason.isNotBlank()) {
+                                Text("${s.captureReasonPrefix} ${ev.noiseReason}", fontSize = 9.sp, color = AmberWarn, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
