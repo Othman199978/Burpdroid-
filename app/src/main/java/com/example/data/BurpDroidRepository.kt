@@ -169,6 +169,35 @@ class BurpDroidRepository(
         )
     }
 
+    suspend fun reclassifyProjectHistory(): Int {
+        val items = db.historyDao().getAllByProject(activeProjectId.value)
+        val cfg = prefs.captureFilterConfig.value
+        var updated = 0
+        items.forEach { item ->
+            val result = CaptureFilterEngine.classify(
+                method = item.method,
+                url = item.url,
+                path = item.path,
+                query = item.query,
+                contentType = item.contentType.ifBlank { item.mimeType },
+                requestBody = item.requestBody,
+                source = item.source,
+                starred = item.starred,
+                config = cfg
+            )
+            if (result.captureClass.name != item.captureClass || result.reason != item.captureReason) {
+                db.historyDao().updateStarredAndClass(
+                    id = item.id,
+                    starred = item.starred,
+                    captureClass = result.captureClass.name,
+                    captureReason = result.reason
+                )
+                updated++
+            }
+        }
+        return updated
+    }
+
     /**
      * Suppresses duplicate records when the same exchange is observed by both the
      * local proxy AND the Quetta extension within [windowMs] milliseconds.

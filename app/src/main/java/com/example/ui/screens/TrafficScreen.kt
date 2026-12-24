@@ -174,7 +174,8 @@ private fun HistoryTab(vm: MainViewModel) {
         }
     }
 
-    val noiseCount = remember(history) { history.count { it.captureClass == "NOISE" } }
+    val mainCount = remember(history) { history.count { it.starred || it.captureClass != "NOISE" } }
+    val noiseHiddenCount = history.size - mainCount
     val filtered = remember(history, filter, showAllCaptures) {
         val showUnfiltered = showAllCaptures || filter.showAllUnfiltered
         history.filter { item ->
@@ -206,7 +207,7 @@ private fun HistoryTab(vm: MainViewModel) {
 
             val cat = ResourceCategory.entries.firstOrNull { it.name == item.resourceCategory }
                 ?: ResourceCategory.OTHER
-            val staticOk = showUnfiltered || !filter.hideStatic || !cat.isStaticOrBackground
+            val staticOk = showUnfiltered || item.starred || !filter.hideStatic || !cat.isStaticOrBackground
             val catOk = filter.selectedCategory == null || cat == filter.selectedCategory
 
             val mimeQ = filter.mimeFilter.trim()
@@ -225,7 +226,8 @@ private fun HistoryTab(vm: MainViewModel) {
             onClose = { vm.setSelectedHistoryId(null) },
             onSendToRepeater = { vm.sendToRepeater(it) },
             onSendToIntruder = { vm.sendToIntruder(it) },
-            onSendToComparer = { item, right -> vm.sendToComparer(item.responseBody, toRight = right) }
+            onSendToComparer = { item, right -> vm.sendToComparer(item.responseBody, toRight = right) },
+            onToggleStar = { vm.toggleHistoryStar(it) }
         )
         return
     }
@@ -285,7 +287,7 @@ private fun HistoryTab(vm: MainViewModel) {
                         vm.setShowAllCaptures(false)
                         vm.updateHistoryFilter { it.copy(showAllUnfiltered = false) }
                     },
-                    label = { Text("${s.tabMainCaptures} (${history.size - noiseCount})", maxLines = 1) },
+                    label = { Text("${s.tabMainCaptures} ($mainCount)", maxLines = 1) },
                     modifier = Modifier.testTag("history_tab_main_captures")
                 )
                 FilterChip(
@@ -312,6 +314,28 @@ private fun HistoryTab(vm: MainViewModel) {
                     label = { Text(s.showAllCapturesToggle, maxLines = 1) },
                     modifier = Modifier.testTag("history_filter_show_all")
                 )
+            }
+            if (!showAllCaptures && !filter.showAllUnfiltered && noiseHiddenCount > 0) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Surface(
+                    color = AmberWarn.copy(alpha = 0.1f),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, AmberWarn.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            vm.setShowAllCaptures(true)
+                            vm.updateHistoryFilter { it.copy(showAllUnfiltered = true, hideStatic = false) }
+                        }
+                        .testTag("history_noise_hidden_banner")
+                ) {
+                    Text(
+                        text = "$noiseHiddenCount ${s.captureNoiseHiddenBanner}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AmberWarn,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
             }
             Spacer(modifier = Modifier.height(4.dp))
 
@@ -549,7 +573,8 @@ private fun HistoryDetailView(
     onClose: () -> Unit,
     onSendToRepeater: (HttpHistoryEntity) -> Unit,
     onSendToIntruder: (HttpHistoryEntity) -> Unit,
-    onSendToComparer: (HttpHistoryEntity, Boolean) -> Unit
+    onSendToComparer: (HttpHistoryEntity, Boolean) -> Unit,
+    onToggleStar: (HttpHistoryEntity) -> Unit
 ) {
     BackHandler(onBack = onClose)
     val s = LocalAppStrings.current
@@ -591,12 +616,38 @@ private fun HistoryDetailView(
                 IconButton(onClick = onClose, modifier = Modifier.testTag("history_detail_close")) {
                     Icon(Icons.Outlined.Close, contentDescription = s.close)
                 }
+                IconButton(onClick = { onToggleStar(item) }, modifier = Modifier.testTag("history_detail_star")) {
+                    Icon(
+                        imageVector = if (item.starred) Icons.Outlined.Star else Icons.Outlined.StarBorder,
+                        contentDescription = if (item.starred) s.unstarRequest else s.starRequest,
+                        tint = if (item.starred) BurpOrange else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 MethodBadge(item.method)
                 StatusBadge(item.statusCode)
                 ScopeBadge(item.inScope)
                 CategoryBadge(item.resourceCategory)
+                val classColor = when (item.captureClass) {
+                    "MEANINGFUL" -> EmeraldOk
+                    "NOISE" -> AmberWarn
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                val classLabel = when (item.captureClass) {
+                    "MEANINGFUL" -> if (s.isRtl) "مهم" else "MEANINGFUL"
+                    "NOISE" -> if (s.isRtl) "ضوضاء" else "NOISE"
+                    else -> if (s.isRtl) "غير محدد" else "UNKNOWN"
+                }
+                PillTag(classLabel, classColor)
                 if (item.sourceApp.isNotBlank()) PillTag(item.sourceApp, BurpOrange)
                 Text("${item.durationMs}ms · ${item.contentLength}B", fontFamily = MonoFontFamily, fontSize = 11.sp)
+            }
+            if (item.captureReason.isNotBlank()) {
+                Text(
+                    text = "${s.captureReasonPrefix} ${item.captureReason}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (item.captureClass == "NOISE") AmberWarn else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp, bottom = 2.dp)
+                )
             }
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Text(

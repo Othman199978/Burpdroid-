@@ -147,6 +147,40 @@ class Section513And514Test {
     }
 
     @Test
+    fun classifyMimeWildcardsWatchListPrecedenceAndUnknownFallback() {
+        val imageMime = CaptureFilterEngine.classify(
+            method = "GET",
+            url = "https://app.example.test/avatar?id=42",
+            contentType = "image/webp"
+        )
+        assertEquals(CaptureClass.NOISE, imageMime.captureClass)
+        assertTrue(imageMime.reason.contains("MIME", ignoreCase = true))
+
+        val fontMime = CaptureFilterEngine.classify(
+            method = "GET",
+            url = "https://app.example.test/asset?f=1",
+            contentType = "font/woff2"
+        )
+        assertEquals(CaptureClass.NOISE, fontMime.captureClass)
+
+        val unknown = CaptureFilterEngine.classify(
+            method = "GET",
+            url = "https://app.example.test/custom/endpoint",
+            contentType = "application/octet-stream"
+        )
+        assertEquals(CaptureClass.UNKNOWN, unknown.captureClass)
+
+        val watchOverride = CaptureFilterEngine.classify(
+            method = "GET",
+            url = "https://app.example.test/analytics/auth-check.js",
+            contentType = "image/png",
+            config = CaptureFilterConfig.defaults().copy(watchListSubstrings = listOf("auth-check"))
+        )
+        assertEquals(CaptureClass.MEANINGFUL, watchOverride.captureClass)
+        assertTrue(watchOverride.reason.contains("watch list", ignoreCase = true))
+    }
+
+    @Test
     fun roomMigration3To4MetadataIsValid() {
         assertEquals(3, BurpDroidDatabase.MIGRATION_3_4.startVersion)
         assertEquals(4, BurpDroidDatabase.MIGRATION_3_4.endVersion)

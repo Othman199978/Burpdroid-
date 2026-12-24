@@ -442,6 +442,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun reclassifyExistingHistory() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val count = repository.reclassifyProjectHistory()
+            showToast("${s().captureFilterReclassifyBtn}: $count")
+        }
+    }
+
     fun setVpnCaptureAllApps(enabled: Boolean) {
         container.preferences.setVpnCaptureAllApps(enabled)
     }

@@ -391,6 +391,9 @@ interface AppStrings {
     val captureReasonPrefix: String
     val starRequest: String
     val unstarRequest: String
+    val captureFilterWatchList: String
+    val captureFilterReclassifyBtn: String
+    val captureNoiseHiddenBanner: String
     // Section 5.14 Per-App VPN & Diagnostics
     val vpnTunnelLabel: String
     val vpnStartApplyBtn: String
@@ -784,6 +787,9 @@ interface AppStrings {
             override val captureReasonPrefix = "Rule:"
             override val starRequest = "Pin"
             override val unstarRequest = "Unpin"
+            override val captureFilterWatchList = "Watch List"
+            override val captureFilterReclassifyBtn = "Reclassify existing history"
+            override val captureNoiseHiddenBanner = "noise hidden — tap to show all"
             override val vpnTunnelLabel = "VPN Tunnel"
             override val vpnStartApplyBtn = "Apply VPN"
             override val vpnStopBtn = "Stop VPN"
@@ -1176,6 +1182,9 @@ interface AppStrings {
             override val captureReasonPrefix = "القاعدة:"
             override val starRequest = "تثبيت"
             override val unstarRequest = "إلغاء التثبيت"
+            override val captureFilterWatchList = "قائمة المراقبة"
+            override val captureFilterReclassifyBtn = "إعادة تصنيف السجل الحالي"
+            override val captureNoiseHiddenBanner = "طلب ضوضاء مخفي — اضغط لعرض الكل"
             override val vpnTunnelLabel = "نفق VPN"
             override val vpnStartApplyBtn = "تطبيق VPN"
             override val vpnStopBtn = "إيقاف VPN"

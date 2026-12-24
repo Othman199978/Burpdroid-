@@ -581,13 +581,23 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                             FilterChip(selected = newFilterKind == "EXT", onClick = { newFilterKind = "EXT" }, label = { Text(s.captureFilterExtensions, maxLines = 1) })
                             FilterChip(selected = newFilterKind == "SUB", onClick = { newFilterKind = "SUB" }, label = { Text(s.captureFilterSubstrings, maxLines = 1) })
                             FilterChip(selected = newFilterKind == "MIME", onClick = { newFilterKind = "MIME" }, label = { Text(s.captureFilterMimes, maxLines = 1) })
+                            FilterChip(selected = newFilterKind == "WATCH", onClick = { newFilterKind = "WATCH" }, label = { Text(s.captureFilterWatchList, maxLines = 1) })
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                 OutlinedTextField(
                                     value = newFilterPattern,
                                     onValueChange = { newFilterPattern = it },
-                                    placeholder = { Text(when (newFilterKind) { "EXT" -> ".woff2"; "SUB" -> "/metrics"; else -> "image/*" }) },
+                                    placeholder = {
+                                        Text(
+                                            when (newFilterKind) {
+                                                "EXT" -> ".woff2"
+                                                "SUB" -> "/metrics"
+                                                "WATCH" -> "/graphql"
+                                                else -> "image/*"
+                                            }
+                                        )
+                                    },
                                     singleLine = true,
                                     modifier = Modifier.weight(1f).testTag("capture_filter_new_input")
                                 )
@@ -596,11 +606,19 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                                 onClick = {
                                     val p = newFilterPattern.trim()
                                     if (p.isNotEmpty()) {
-                                        val rule = CaptureFilterRule(id = "${newFilterKind.lowercase()}:$p:${System.currentTimeMillis()}", pattern = p, enabled = true)
                                         val updated = when (newFilterKind) {
-                                            "EXT" -> captureConfig.copy(excludedExtensions = listOf(rule) + captureConfig.excludedExtensions)
-                                            "SUB" -> captureConfig.copy(excludedSubstrings = listOf(rule) + captureConfig.excludedSubstrings)
-                                            else -> captureConfig.copy(excludedMimeTypes = listOf(rule) + captureConfig.excludedMimeTypes)
+                                            "EXT" -> captureConfig.copy(
+                                                excludedExtensions = listOf(CaptureFilterRule(id = "ext:$p:${System.currentTimeMillis()}", pattern = p, enabled = true)) + captureConfig.excludedExtensions
+                                            )
+                                            "SUB" -> captureConfig.copy(
+                                                excludedSubstrings = listOf(CaptureFilterRule(id = "sub:$p:${System.currentTimeMillis()}", pattern = p, enabled = true)) + captureConfig.excludedSubstrings
+                                            )
+                                            "WATCH" -> captureConfig.copy(
+                                                watchListSubstrings = (listOf(p) + captureConfig.watchListSubstrings).distinct()
+                                            )
+                                            else -> captureConfig.copy(
+                                                excludedMimeTypes = listOf(CaptureFilterRule(id = "mime:$p:${System.currentTimeMillis()}", pattern = p, enabled = true)) + captureConfig.excludedMimeTypes
+                                            )
                                         }
                                         vm.updateCaptureFilterConfig(updated)
                                         newFilterPattern = ""
@@ -609,33 +627,57 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                                 modifier = Modifier.height(48.dp)
                             ) { Text(s.captureFilterAddRule) }
                         }
-                        val activeList = when (newFilterKind) {
-                            "EXT" -> captureConfig.excludedExtensions
-                            "SUB" -> captureConfig.excludedSubstrings
-                            else -> captureConfig.excludedMimeTypes
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                            activeList.forEach { rule ->
-                                FilterChip(
-                                    selected = rule.enabled,
-                                    onClick = {
-                                        val toggled = activeList.map { if (it.id == rule.id) it.copy(enabled = !it.enabled) else it }
-                                        val updated = when (newFilterKind) {
-                                            "EXT" -> captureConfig.copy(excludedExtensions = toggled)
-                                            "SUB" -> captureConfig.copy(excludedSubstrings = toggled)
-                                            else -> captureConfig.copy(excludedMimeTypes = toggled)
-                                        }
-                                        vm.updateCaptureFilterConfig(updated)
-                                    },
-                                    label = { Text(rule.pattern, fontFamily = MonoFontFamily, fontSize = 11.sp, maxLines = 1) }
-                                )
+                        if (newFilterKind == "WATCH") {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                                captureConfig.watchListSubstrings.forEach { w ->
+                                    FilterChip(
+                                        selected = true,
+                                        onClick = {
+                                            vm.updateCaptureFilterConfig(
+                                                captureConfig.copy(watchListSubstrings = captureConfig.watchListSubstrings.filterNot { it == w })
+                                            )
+                                        },
+                                        label = { Text("$w ×", fontFamily = MonoFontFamily, fontSize = 11.sp, maxLines = 1) }
+                                    )
+                                }
+                            }
+                        } else {
+                            val activeList = when (newFilterKind) {
+                                "EXT" -> captureConfig.excludedExtensions
+                                "SUB" -> captureConfig.excludedSubstrings
+                                else -> captureConfig.excludedMimeTypes
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                                activeList.forEach { rule ->
+                                    FilterChip(
+                                        selected = rule.enabled,
+                                        onClick = {
+                                            val toggled = activeList.map { if (it.id == rule.id) it.copy(enabled = !it.enabled) else it }
+                                            val updated = when (newFilterKind) {
+                                                "EXT" -> captureConfig.copy(excludedExtensions = toggled)
+                                                "SUB" -> captureConfig.copy(excludedSubstrings = toggled)
+                                                else -> captureConfig.copy(excludedMimeTypes = toggled)
+                                            }
+                                            vm.updateCaptureFilterConfig(updated)
+                                        },
+                                        label = { Text(rule.pattern, fontFamily = MonoFontFamily, fontSize = 11.sp, maxLines = 1) }
+                                    )
+                                }
                             }
                         }
-                        OutlinedButton(
-                            onClick = { vm.resetCaptureFilterConfig() },
-                            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("capture_filter_reset_btn")
-                        ) {
-                            Text(s.captureFilterResetDefaults)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(
+                                onClick = { vm.reclassifyExistingHistory() },
+                                modifier = Modifier.weight(1f).height(48.dp).testTag("capture_filter_reclassify_btn")
+                            ) {
+                                Text(s.captureFilterReclassifyBtn, maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = { vm.resetCaptureFilterConfig() },
+                                modifier = Modifier.weight(1f).height(48.dp).testTag("capture_filter_reset_btn")
+                            ) {
+                                Text(s.captureFilterResetDefaults, maxLines = 1)
+                            }
                         }
                     }
                 }
