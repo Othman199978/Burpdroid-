@@ -23,7 +23,9 @@ jobs:
           java-version: '17'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
 
       - name: Cache Gradle packages
         uses: actions/cache@v4
@@ -46,21 +48,24 @@ jobs:
               -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-      - name: Run unit tests (mandatory)
-        run: ./gradlew :app:testDebugUnitTest --stacktrace
+      - name: Run unit tests
+        run: ./gradlew test --stacktrace
 
       - name: Assemble debug APK
-        run: ./gradlew :app:assembleDebug --stacktrace
+        run: ./gradlew assembleDebug --stacktrace
 
       - name: Verify APK exists and inspect signature
         run: |
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -f "$APK"
           ls -lh "$APK"
-          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
-          if [ -n "$APKSIGNER" ]; then
-            "$APKSIGNER" verify --verbose "$APK"
+          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          APKSIGNER=$(find "$SDK_DIR/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1)
+          if [ -z "$APKSIGNER" ]; then
+            echo "ERROR: apksigner not found under $SDK_DIR/build-tools" >&2
+            exit 1
           fi
+          "$APKSIGNER" verify --verbose "$APK"
 
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4

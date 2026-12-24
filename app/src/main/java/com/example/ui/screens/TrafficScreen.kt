@@ -24,7 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Cable
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.CompareArrows
+import androidx.compose.material.icons.automirrored.outlined.CompareArrows
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.PauseCircle
 import androidx.compose.material.icons.outlined.PlayArrow
@@ -355,7 +355,7 @@ private fun HistoryDetailView(
                     onClick = { onSendToComparer(item) },
                     modifier = Modifier.testTag("send_to_comparer_button")
                 ) {
-                    Icon(Icons.Outlined.CompareArrows, contentDescription = "Send to Comparer", modifier = Modifier.size(18.dp))
+                    Icon(Icons.AutoMirrored.Outlined.CompareArrows, contentDescription = "Send to Comparer", modifier = Modifier.size(18.dp))
                 }
             }
         }

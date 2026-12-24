@@ -39,7 +39,7 @@ abstract class BurpDroidDatabase : RoomDatabase() {
                     context.applicationContext,
                     BurpDroidDatabase::class.java,
                     "burpdroid.db"
-                ).fallbackToDestructiveMigration().build().also { instance = it }
+                ).fallbackToDestructiveMigration(dropAllTables = true).build().also { instance = it }
             }
         }
     }

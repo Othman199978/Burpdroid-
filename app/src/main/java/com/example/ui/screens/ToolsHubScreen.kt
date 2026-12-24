@@ -21,7 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.Code
-import androidx.compose.material.icons.outlined.CompareArrows
+import androidx.compose.material.icons.automirrored.outlined.CompareArrows
 import androidx.compose.material.icons.outlined.Cookie
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Extension
@@ -127,7 +127,7 @@ private fun ToolsHubGrid(vm: MainViewModel) {
         ToolEntry(ToolScreen.FINDINGS, "Passive Findings", "Headers, cookies, CORS, errors", Icons.Outlined.Security, CoralRed),
         ToolEntry(ToolScreen.DECODER, "Decoder", "URL, B64, Hex, HTML, Unicode", Icons.Outlined.Code, CyberCyan),
         ToolEntry(ToolScreen.JWT_INSPECTOR, "JWT Inspector", "Claims, expiry & alg audit", Icons.Outlined.Token, BurpOrange),
-        ToolEntry(ToolScreen.COMPARER, "Comparer", "Line & char diff tool", Icons.Outlined.CompareArrows, EmeraldOk),
+        ToolEntry(ToolScreen.COMPARER, "Comparer", "Line & char diff tool", Icons.AutoMirrored.Outlined.CompareArrows, EmeraldOk),
         ToolEntry(ToolScreen.SEQUENCER, "Sequencer", "Token entropy & frequency", Icons.Outlined.Analytics, AmberWarn)
     )
     val workflowTools = listOf(

@@ -22,11 +22,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.CompareArrows
+import androidx.compose.material.icons.automirrored.outlined.CompareArrows
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.Key
-import androidx.compose.material.icons.outlined.Send
+import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -261,7 +261,7 @@ fun RepeaterScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Sending…")
                     } else {
-                        Icon(Icons.Outlined.Send, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Send Request", fontWeight = FontWeight.Bold)
                     }
@@ -353,7 +353,7 @@ fun RepeaterScreen(vm: MainViewModel, modifier: Modifier = Modifier) {
                             Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy response", modifier = Modifier.size(18.dp))
                         }
                         IconButton(onClick = { vm.sendToComparer(tab.responseBodyText, toRight = true) }) {
-                            Icon(Icons.Outlined.CompareArrows, contentDescription = "Send to Comparer", modifier = Modifier.size(18.dp))
+                            Icon(Icons.AutoMirrored.Outlined.CompareArrows, contentDescription = "Send to Comparer", modifier = Modifier.size(18.dp))
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

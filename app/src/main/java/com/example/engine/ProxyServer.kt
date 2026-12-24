@@ -229,7 +229,8 @@ class ProxyServer(
             }
             val path = if (rawTarget.startsWith("http://") || rawTarget.startsWith("https://")) {
                 val p = parsedUri?.rawPath?.ifBlank { "/" } ?: "/"
-                if (!parsedUri?.rawQuery.isNullOrEmpty()) "$p?${parsedUri!!.rawQuery}" else p
+                val q = parsedUri?.rawQuery
+                if (!q.isNullOrEmpty()) "$p?$q" else p
             } else {
                 rawTarget
             }

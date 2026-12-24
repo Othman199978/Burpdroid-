@@ -26,7 +26,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddModerator
-import androidx.compose.material.icons.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
@@ -156,7 +156,7 @@ fun WebViewBrowserToolScreen(vm: MainViewModel, onBack: () -> Unit) {
                 },
                 modifier = Modifier.testTag("webview_go_button")
             ) {
-                Icon(Icons.Outlined.ArrowForward, contentDescription = "Navigate", tint = BurpOrange)
+                Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = "Navigate", tint = BurpOrange)
             }
         }
         Surface(color = AmberWarn.copy(alpha = 0.08f), modifier = Modifier.fillMaxWidth()) {
