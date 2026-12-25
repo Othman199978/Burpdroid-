@@ -24,8 +24,19 @@ class CollaboratorTest {
         }
     }
 
+    private fun awaitUntil(timeoutMs: Long = 2000L, predicate: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            if (predicate()) return
+            Thread.sleep(10L)
+        }
+        if (!predicate()) {
+            throw AssertionError("Condition not met within ${timeoutMs}ms")
+        }
+    }
+
     @Test
-    fun listener_capturesCallbacks_separatesTokensAndUnknownPaths_andReleasesPort() {
+    fun listener_capturesCallbacks() {
         val server = LocalCollaboratorServer()
         try {
             assertTrue(server.start(port = 0, listenOnLan = false))
@@ -34,55 +45,108 @@ class CollaboratorTest {
             assertTrue(server.isRunning.value)
 
             server.generateToken("test-token")
+            val status = httpGet("http://127.0.0.1:$port/c/test-token/?ping=1")
+            assertEquals(200, status)
+
+            awaitUntil { server.interactions.value.isNotEmpty() }
+
+            val hits = server.interactionsForToken("test-token")
+            assertEquals(1, hits.size)
+            assertEquals("127.0.0.1", hits.first().sourceIp)
+            assertEquals("GET", hits.first().method)
+            assertTrue(hits.first().path.startsWith("/c/test-token/"))
+            assertTrue(hits.first().isKnownToken)
+
+            val json = server.exportJson()
+            assertTrue(json.contains("test-token"))
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
+    fun listener_separatesTokens() {
+        val server = LocalCollaboratorServer()
+        try {
+            assertTrue(server.start(port = 0, listenOnLan = false))
+            val port = server.boundPort.value
+            assertTrue(port > 0)
+
+            server.generateToken("test-token")
             server.generateToken("other-token")
 
-            val status1 = httpGet("http://127.0.0.1:$port/c/test-token/?ping=1")
-            val status2 = httpGet("http://127.0.0.1:$port/c/other-token/")
-            val unknownStatus = httpGet("http://127.0.0.1:$port/random/unknown")
+            assertEquals(200, httpGet("http://127.0.0.1:$port/c/test-token/?ping=1"))
+            assertEquals(200, httpGet("http://127.0.0.1:$port/c/other-token/"))
 
-            assertEquals(200, status1)
-            assertEquals(200, status2)
-            assertEquals(404, unknownStatus)
-
-            // Allow short async handoff on IO dispatcher
-            val deadline = System.currentTimeMillis() + 2000L
-            while (System.currentTimeMillis() < deadline &&
-                (server.interactions.value.size < 2 || server.unknownPathLogs.value.isEmpty())
-            ) {
-                Thread.sleep(25)
-            }
+            awaitUntil { server.interactions.value.size >= 2 }
 
             val token1Hits = server.interactionsForToken("test-token")
             val token2Hits = server.interactionsForToken("other-token")
             assertEquals(1, token1Hits.size)
             assertEquals(1, token2Hits.size)
-            assertEquals("127.0.0.1", token1Hits.first().sourceIp)
-            assertEquals("GET", token1Hits.first().method)
             assertTrue(token1Hits.first().path.startsWith("/c/test-token/"))
-            assertTrue(token1Hits.first().isKnownToken)
+            assertTrue(token2Hits.first().path.startsWith("/c/other-token/"))
 
+            val json = server.exportJson()
+            assertTrue(json.contains("test-token"))
+            assertTrue(json.contains("other-token"))
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
+    fun listener_logsUnknownPathsSeparately() {
+        val server = LocalCollaboratorServer()
+        try {
+            assertTrue(server.start(port = 0, listenOnLan = false))
+            val port = server.boundPort.value
+            assertTrue(port > 0)
+
+            server.generateToken("test-token")
+            assertEquals(404, httpGet("http://127.0.0.1:$port/random/unknown"))
+
+            awaitUntil { server.unknownPathLogs.value.isNotEmpty() }
+
+            assertEquals(0, server.interactions.value.size)
             assertEquals(1, server.unknownPathLogs.value.size)
             assertEquals("/random/unknown", server.unknownPathLogs.value.first().path)
             assertFalse(server.unknownPathLogs.value.first().isKnownToken)
 
             val json = server.exportJson()
-            assertTrue(json.contains("test-token"))
-            assertTrue(json.contains("other-token"))
             assertTrue(json.contains("/random/unknown"))
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
+    fun listener_releasesPort() {
+        val server = LocalCollaboratorServer()
+        try {
+            assertTrue(server.start(port = 0, listenOnLan = false))
+            val port = server.boundPort.value
+            assertTrue(port > 0)
+            assertTrue(server.isRunning.value)
 
             server.stop()
             assertFalse(server.isRunning.value)
             assertEquals(0, server.boundPort.value)
 
-            // Verify port is actually released
-            var stillOpen = false
-            try {
-                Socket().use { s ->
-                    s.connect(InetSocketAddress("127.0.0.1", port), 300)
-                    stillOpen = true
+            // Verify port is actually released (bounded wait for OS socket teardown)
+            var stillOpen = true
+            val deadline = System.currentTimeMillis() + 2000L
+            while (System.currentTimeMillis() < deadline) {
+                stillOpen = try {
+                    Socket().use { s ->
+                        s.connect(InetSocketAddress("127.0.0.1", port), 200)
+                        true
+                    }
+                } catch (_: Exception) {
+                    false
                 }
-            } catch (_: Exception) {
-                stillOpen = false
+                if (!stillOpen) break
+                Thread.sleep(10L)
             }
             assertFalse("Expected port $port to be released after stop()", stillOpen)
         } finally {

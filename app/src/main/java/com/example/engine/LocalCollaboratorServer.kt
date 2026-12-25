@@ -2,11 +2,14 @@ package com.example.engine
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.buildJsonArray
@@ -53,8 +56,12 @@ data class CollaboratorInteraction(
  */
 class LocalCollaboratorServer {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val lifecycleLock = Any()
     private val runningFlag = AtomicBoolean(false)
+    @Volatile
     private var serverSocket: ServerSocket? = null
+    @Volatile
+    private var acceptJob: Job? = null
 
     private val _isRunning = MutableStateFlow(false)
     val isRunning: StateFlow<Boolean> = _isRunning.asStateFlow()
@@ -99,41 +106,73 @@ class LocalCollaboratorServer {
     }
 
     fun start(port: Int = 0, listenOnLan: Boolean = false): Boolean {
-        if (runningFlag.get()) return true
-        _lastError.value = null
-        val host = if (listenOnLan) "0.0.0.0" else "127.0.0.1"
-        return try {
-            val socket = ServerSocket()
-            socket.reuseAddress = true
-            socket.bind(InetSocketAddress(InetAddress.getByName(host), port), 50)
-            serverSocket = socket
-            _boundPort.value = socket.localPort
-            _bindHost.value = host
-            _lanIp.value = detectLanIpv4()
-            runningFlag.set(true)
-            _isRunning.value = true
+        var createdSocket: ServerSocket? = null
+        synchronized(lifecycleLock) {
+            if (runningFlag.get()) return true
+            _lastError.value = null
+            val host = if (listenOnLan) "0.0.0.0" else "127.0.0.1"
+            return try {
+                val socket = ServerSocket()
+                createdSocket = socket
+                socket.reuseAddress = true
+                socket.bind(InetSocketAddress(InetAddress.getByName(host), port), 50)
+                serverSocket = socket
+                _boundPort.value = socket.localPort
+                _bindHost.value = host
+                _lanIp.value = detectLanIpv4()
+                runningFlag.set(true)
+                _isRunning.value = true
 
-            scope.launch {
-                acceptLoop(socket)
+                acceptJob = scope.launch {
+                    acceptLoop(socket)
+                }
+                true
+            } catch (e: Exception) {
+                _lastError.value = "${e.javaClass.simpleName}: ${e.message}"
+                runningFlag.set(false)
+                _isRunning.value = false
+                serverSocket = null
+                acceptJob = null
+                _boundPort.value = 0
+                try {
+                    createdSocket?.close()
+                } catch (_: Exception) {
+                    // ignore close error
+                }
+                false
             }
-            true
-        } catch (e: Exception) {
-            _lastError.value = "${e.javaClass.simpleName}: ${e.message}"
-            stop()
-            false
         }
     }
 
     fun stop() {
-        runningFlag.set(false)
-        _isRunning.value = false
+        val socketToClose: ServerSocket?
+        val jobToAwait: Job?
+        synchronized(lifecycleLock) {
+            runningFlag.set(false)
+            _isRunning.value = false
+            socketToClose = serverSocket
+            serverSocket = null
+            jobToAwait = acceptJob
+            acceptJob = null
+            _boundPort.value = 0
+        }
         try {
-            serverSocket?.close()
+            socketToClose?.close()
         } catch (_: Exception) {
             // ignore close error
         }
-        serverSocket = null
-        _boundPort.value = 0
+        if (jobToAwait != null) {
+            jobToAwait.cancel()
+            try {
+                runBlocking {
+                    withTimeoutOrNull(STOP_TIMEOUT_MS) {
+                        jobToAwait.join()
+                    }
+                }
+            } catch (_: Exception) {
+                // ignore interrupted shutdown wait
+            }
+        }
     }
 
     fun clearLogs() {
@@ -167,14 +206,22 @@ class LocalCollaboratorServer {
     }
 
     private fun acceptLoop(server: ServerSocket) {
-        while (runningFlag.get()) {
-            val client = try {
-                server.accept()
-            } catch (_: Exception) {
-                break
+        try {
+            while (runningFlag.get() && !server.isClosed) {
+                val client = try {
+                    server.accept()
+                } catch (_: Exception) {
+                    break
+                }
+                scope.launch {
+                    handleClient(client)
+                }
             }
-            scope.launch {
-                handleClient(client)
+        } finally {
+            try {
+                server.close()
+            } catch (_: Exception) {
+                // ignore close error
             }
         }
     }
@@ -298,6 +345,7 @@ class LocalCollaboratorServer {
         private val CALLBACK_REGEX = Regex("^/c/([A-Za-z0-9._-]{1,128})(?:/.*)?$")
         private const val MAX_HEADER_BYTES = 16 * 1024
         private const val MAX_BODY_BYTES = 64 * 1024
+        private const val STOP_TIMEOUT_MS = 2_000L
 
         fun detectLanIpv4(): String? {
             return try {
